@@ -31,7 +31,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the documentation renderer
-        run: python -m pip install --require-hashes --only-binary=:all: -r site/requirements.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r site/requirements.txt
       - name: Render and validate both languages
         run: |
           python site/build.py
