@@ -4,7 +4,7 @@ Use `arara new` para criar um projeto Rust e `arara generate crud` para acrescen
 
 ## Instalar e criar a primeira API
 
-Com Rust 1.88 ou posterior, execute na raiz deste repositório. Inclua a pasta de binários do Cargo no `PATH`.
+Com Rust 1.88 ou posterior, execute na raiz deste repositório. Inclua a pasta de binários do Cargo no `PATH`. Para compilar a plataforma no Linux, instale compiladores C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
 
 ```sh
 cargo install --locked --path crates/arara-cli
@@ -21,7 +21,7 @@ A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco 
 | --- | --- |
 | Caminho absoluto da cópia que instalou a CLI | `arara new loja` |
 | Caminho de outra cópia local | `arara new loja --arara-path ../arara` |
-| Git com tag `v0.7.0` | `arara new loja --git` |
+| Git com tag `v0.8.0` | `arara new loja --git` |
 
 Se a cópia de instalação já não existir, a CLI usa a dependência Git. Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
 
@@ -99,9 +99,23 @@ http.run("127.0.0.1:3000").await?;
 
 Para manter os três comandos e injetar serviços no mesmo servidor, veja [Application::with_app](controllers.md). O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.
 
-## Atualizar para 0.7
+## Atualizar para 0.8
 
-Atualize a dependência do projeto para `v0.7.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
+Atualize a dependência do projeto para `v0.8.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
+
+Nos projetos novos, `default = ["platform"]` e `platform = ["arara/platform"]` ficam em `[features]`. Em um projeto existente, acrescente essas entradas, preservando suas demais features e a dependência com `crud` e o driver do banco. Para uma compilação com os serviços da v0.7, rode `cargo build --no-default-features` e remova as variáveis de ativação da v0.8. A integração automática ocorre no comando `serve`. Quem monta seu próprio servidor pode escolher `gateway`, `grpc`, `durable`, `outbox` e `saga` separadamente no crate `arara`.
+
+| Ativação | Efeito |
+| --- | --- |
+| `ARARA_GATEWAY_ROUTES` | Monta as regras sob `/gateway/`. Configure também as origens no [catálogo de serviços](gateway.md) |
+| `ARARA_GRPC_BIND` | Inicia o [servidor gRPC](grpc.md) com token próprio e TLS obrigatório fora de loopback |
+| `ARARA_DURABLE_BACKEND` | Instala `Inject<DurableBus>` com [Kafka ou RabbitMQ](durable.md) |
+| `ARARA_OUTBOX=1` | Inclui `arara_outbox`, `arara_outbox_due` e `arara_inbox` em `plan` e `migrate`. Em `serve` exige um broker configurado e despacha os eventos do [CRUD](outbox.md) |
+| `ARARA_SAGA_PATH` | Abre o diário indicado, registra `Inject<SagaStore>` e permite consultar as [sagas](saga.md) no painel |
+
+Reserve `/health/live` para a checagem do processo e `/health/ready` para a verificação do banco. Esta última tenta iniciar e desfazer uma transação em até dois segundos e devolve 503 em caso de falha. A saúde do broker é independente dessas respostas. Confira os arquivos em `deploy/kubernetes` e `deploy/helm/arara` no [guia de implantação](kubernetes.md).
+
+### Integrações disponíveis desde a v0.7
 
 A feature `crud` inclui o suporte administrativo. O método `Application::run` configura os serviços no comando `serve`. A coleta HTTP local começa automaticamente e os destinos externos dependem do ambiente. O método `into_app_with` continua disponível para aplicações que preferem montar seu próprio ciclo de vida. As macros não exigem features. Os módulos independentes são `cron`, `events`, `discovery`, `observability` e `admin`.
 
@@ -111,7 +125,7 @@ A feature `crud` inclui o suporte administrativo. O método `Application::run` c
 | `ARARA_METRICS_TOKEN` e `ARARA_OTLP_ENDPOINT` | Ativam as [saídas](observability.md) de métricas em `/metrics` e traces separadamente |
 | `ARARA_SERVICES` ou `ARARA_DISCOVERY_URL` | Registra `Inject<Discovery>`. Para anunciar esta API, defina também `ARARA_SERVICE_NAME` e `ARARA_SERVICE_URL` com o registro Redis |
 | `ARARA_EVENT_BUS_URL` | Registra `Inject<EventBus>` e publica as alterações do CRUD após a gravação. Use um prefixo por aplicação e ambiente |
-| `Application::schedule` | Registra tarefas em `serve`. O template 0.7 usa `ARARA_DB_CHECK_CRON` para uma verificação opcional do banco |
+| `Application::schedule` | Registra tarefas em `serve`. O template usa `ARARA_DB_CHECK_CRON` para uma verificação opcional do banco |
 | `ARARA_CRON_REDIS_URL` e `ARARA_CRON_PREFIX` | Coordenam uma reserva por ocorrência da tarefa entre instâncias |
 
 Em `serve`, os handlers também podem receber `Inject<Scheduler>` e `Inject<Observability>`. O encerramento por SIGINT ou SIGTERM dá até três segundos para drenar conexões, remove o anúncio do serviço, encerra as tarefas e a ponte de eventos e solicita a exportação dos spans pendentes. Clientes de streams devem se reconectar.

@@ -3,7 +3,7 @@
 !Cargo.lock
 !src/*.rs
 !src/**/*.rs
-!examples/jobs.rs
+!examples/*.rs
 **/.env*
 **/*.key
 **/*.pem

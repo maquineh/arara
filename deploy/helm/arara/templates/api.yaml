@@ -1,0 +1,83 @@
+{{- include "arara.validate" . }}
+{{- if eq .Values.mode "api" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "arara.name" . }}
+  labels:{{- include "arara.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:{{- include "arara.labels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+    {{- if .Values.grpc.enabled }}
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "arara.name" . }}
+  labels:{{- include "arara.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  minReadySeconds: 5
+  revisionHistoryLimit: 3
+  strategy:
+    {{- if .Values.saga.existingClaim }}
+    type: Recreate
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+    {{- end }}
+  selector:
+    matchLabels:{{- include "arara.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:{{- include "arara.labels" . | nindent 8 }}
+    spec:{{- include "arara.pod" . | nindent 6 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:{{- include "arara.labels" . | nindent 14 }}
+      containers:
+        - name: api
+          args: ["serve"]
+          {{- include "arara.container" . | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: 3000
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: 50051
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 2
+            failureThreshold: 60
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sleep", "5"]
+{{- end }}

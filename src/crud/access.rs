@@ -221,6 +221,14 @@ impl Runtime {
                     Ok(service) => service,
                     Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
                 };
+                #[cfg(feature = "outbox")]
+                let service = match req.extensions().get::<Inject<crate::outbox::Dispatcher>>() {
+                    Some(dispatcher) => match service.with_dispatcher(dispatcher, &grant.tenant) {
+                        Ok(service) => service,
+                        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                    },
+                    None => service,
+                };
                 req.extensions_mut().insert(Inject::new(service));
                 req.extensions_mut().insert(grant.tenant.clone());
                 req.extensions_mut().insert(Context {

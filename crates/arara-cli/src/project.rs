@@ -1,7 +1,7 @@
 use crate::{Result, generate, schema::identifier};
 use std::{fs, path::Path};
 
-const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.7.0""#;
+const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.8.0""#;
 
 fn dependency(explicit: Option<&Path>) -> Result<String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -76,11 +76,29 @@ rust-version = "1.88"
 publish = false
 
 [features]
+default = ["platform"]
+platform = ["arara/platform"]
 jobs = ["arara/jobs"]
 
 [[example]]
 name = "jobs"
 required-features = ["jobs"]
+
+[[example]]
+name = "grpc"
+required-features = ["platform"]
+
+[[example]]
+name = "gateway"
+required-features = ["platform"]
+
+[[example]]
+name = "durable"
+required-features = ["platform"]
+
+[[example]]
+name = "saga"
+required-features = ["platform"]
 
 [dependencies]
 arara = {{ {source}, default-features = false, features = ["crud", "{db}"] }}
@@ -120,6 +138,10 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
         include_str!("../../../examples/controllers.rs"),
     )?;
     for (file, source) in [
+        ("grpc.rs", include_str!("../../../examples/grpc.rs")),
+        ("gateway.rs", include_str!("../../../examples/gateway.rs")),
+        ("durable.rs", include_str!("../../../examples/durable.rs")),
+        ("saga.rs", include_str!("../../../examples/saga.rs")),
         ("macros.rs", include_str!("../../../examples/macros.rs")),
         (
             "discovery.rs",
@@ -132,6 +154,7 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
         fs::write(dir.join("examples").join(file), source)?;
     }
     deployment(dir, name, db == "postgres")?;
+    kubernetes(dir, name)?;
     fs::create_dir(dir.join("src"))?;
     fs::create_dir(dir.join("src/api"))?;
     fs::write(dir.join("Cargo.toml"), cargo)?;
@@ -140,7 +163,7 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
     fs::write(dir.join(".env.example"), config)?;
     fs::write(
         dir.join(".gitignore"),
-        "/target\n.env\n.env.*\n!.env.example\n*.key\n*.pem\n*.p12\n*.sso\n",
+        "/target\n*.db\n*.db-*\n*.sqlite*\n.env\n.env.*\n!.env.example\n*.key\n*.pem\n*.p12\n*.sso\n",
     )?;
     fs::write(dir.join("README.md"), readme)?;
     println!("Aplicação criada em {directory} ({db}). Confira README.md e .env.example.");
@@ -200,6 +223,48 @@ fn deployment(dir: &Path, name: &str, postgres: bool) -> Result<()> {
             dir.join("docker/init.sql"),
             include_str!("../templates/init.sql.in"),
         )?;
+    }
+    Ok(())
+}
+
+/// Copia apenas assets incorporados na CLI, inclusive ao instalar via Git.
+fn kubernetes(dir: &Path, name: &str) -> Result<()> {
+    let dns = name.replace('_', "-");
+    let dir = dir.join("deploy");
+    fs::create_dir_all(dir.join("helm/arara/templates"))?;
+    fs::create_dir(dir.join("kubernetes"))?;
+    macro_rules! asset {
+        ($path:literal) => {
+            ($path, include_str!(concat!("../../../deploy/", $path)))
+        };
+    }
+    for (file, original) in [
+        asset!("helm/arara/Chart.yaml"),
+        asset!("helm/arara/values.yaml"),
+        asset!("helm/arara/values.schema.json"),
+        asset!("helm/arara/templates/_helpers.tpl"),
+        asset!("helm/arara/templates/api.yaml"),
+        asset!("helm/arara/templates/job.yaml"),
+        asset!("helm/arara/templates/ops.yaml"),
+        asset!("kubernetes/plan.yaml"),
+        asset!("kubernetes/migrate.yaml"),
+        asset!("kubernetes/api.yaml"),
+    ] {
+        let content = if file.ends_with("values.yaml") || file.starts_with("kubernetes/") {
+            // O cliente Keycloak deve ter o mesmo nome no host, Compose e
+            // cluster. Apenas recursos Kubernetes usam o nome normalizado.
+            original
+                .split_inclusive('\n')
+                .map(|line| {
+                    let keycloak =
+                        line.contains("ARARA_KEYCLOAK_") || line.trim() == r#"value: "loja""#;
+                    line.replace("loja", if keycloak { name } else { &dns })
+                })
+                .collect::<String>()
+        } else {
+            original.to_owned()
+        };
+        fs::write(dir.join(file), content)?;
     }
     Ok(())
 }

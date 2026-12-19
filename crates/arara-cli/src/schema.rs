@@ -68,7 +68,18 @@ impl Resource {
                     | "validation_errors"
                     | "crud"
             )
-            || matches!(table, "docs" | "realm")
+            || matches!(
+                table,
+                "docs"
+                    | "realm"
+                    | "health"
+                    | "gateway"
+                    | "admin"
+                    | "metrics"
+                    | "arara_outbox"
+                    | "arara_inbox"
+                    | "arara_outbox_due"
+            )
         {
             return Err("nome de recurso ou tabela inválido, reservado ou em conflito".into());
         }

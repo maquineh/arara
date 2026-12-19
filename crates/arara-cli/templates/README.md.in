@@ -66,7 +66,7 @@ Adapte a tarefa em `examples/jobs.rs` antes de usá-la em produção.
 
 Use Docker com BuildKit e Compose v2.17 ou posterior. O build usa uma cópia
 local do framework, inclusive quando o manifesto aponta para uma tag Git.
-Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.7.
+Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.8.
 O padrão é `../arara`. Use um realm do Keycloak acessível por HTTPS dentro
 dos contêineres. O modo sem autenticação fica desativado no Compose.
 
@@ -93,7 +93,7 @@ RabbitMQ e o worker. Use `docker compose --profile jobs down` para parar os
 serviços preservando os volumes. Mantenha as credenciais usadas na criação
 dos volumes. Alterar somente o `.env` não faz rotação de senhas.
 
-## Operação na v0.7
+## Painel e telemetria
 
 Acesse `/admin` com `ARARA_ADMIN=1` e um access token do cliente configurado.
 O papel de cliente `arara:admin:read` libera a consulta. O papel
@@ -113,3 +113,35 @@ Os exemplos `macros`, `cron`, `discovery`, `events` e `admin` ficam na pasta
 com um segredo temporário de 32 bytes em hexadecimal, execute
 `cargo run --example admin` e abra http://127.0.0.1:3107/admin. A API
 gerada aceita apenas Keycloak para o painel em `/admin`.
+
+## Plataforma 0.8
+
+A feature `platform` vem habilitada. Em Linux, instale compiladores C e C++,
+Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
+Para compilar a API sem os módulos da plataforma, use
+`cargo build --no-default-features`. O servidor ativa cada integração
+somente quando configurada. Consulte os [guias da versão](https://github.com/maquineh/arara/tree/v0.8.0/docs).
+
+- `cargo run --example gateway` inicia uma demonstração em `127.0.0.1:3108`.
+  Configure `ARARA_SERVICES` e `ARARA_GATEWAY_ROUTES` para suas rotas.
+- `cargo run --example grpc` testa servidor e cliente locais. Para `serve`,
+  defina `ARARA_GRPC_BIND` e `ARARA_GRPC_TOKEN`. Fora de loopback,
+  configure também `ARARA_GRPC_CERT` e `ARARA_GRPC_KEY`.
+- Para publicar as alterações do CRUD, configure `ARARA_OUTBOX=1` e
+  `ARARA_DURABLE_BACKEND=rabbitmq` com `ARARA_RABBITMQ_URL` ou use `kafka`
+  com `ARARA_KAFKA_BROKERS`. Mantenha a Outbox ativada durante `plan`,
+  `migrate` e `serve`. Com Compose e RabbitMQ local, inicie o broker com
+  `docker compose --profile events up -d --wait rabbitmq`.
+- `ARARA_SAGA_PATH` aponta para um diário SQLite persistente por instância.
+  Teste a recuperação com `cargo run --example saga -- pendente` e
+  `cargo run --example saga -- retomar` usando o mesmo arquivo.
+- A aba **Operações** do Admin acompanha as integrações. O reenvio das
+  falhas definitivas da Outbox abrange todos os tenants e exige confirmação
+  e os papéis `arara:admin:write` e `arara:outbox:retry`.
+
+O servidor expõe `/health/live` e `/health/ready`. Em `deploy/`, escolha
+o chart `helm/arara` ou os manifestos de `kubernetes/`. Configure a imagem,
+o Keycloak e os Secrets de execução e migração. Revise o SQL do Job de
+planejamento antes de liberar o Job de migração. O Compose básico não
+monta certificados gRPC nem o diretório do diário. Consulte o [guia de
+implantação](https://github.com/maquineh/arara/blob/v0.8.0/docs/kubernetes.md).

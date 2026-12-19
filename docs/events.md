@@ -2,6 +2,8 @@
 
 O barramento da feature `events` usa Redis Pub/Sub para distribuir notificações entre réplicas. Cada processo mantém um [EventHub](realtime.md) para WebSocket, SSE e assinaturas Rust. As mensagens recebidas do Redis entram no hub e nunca voltam ao barramento.
 
+Para manter eventos após desconexões e reinícios, use o [Event Bus persistente](durable.md) com Kafka ou RabbitMQ. É possível combinar a [Outbox](outbox.md) para as entregas de negócio e o Redis Pub/Sub para atualização da interface em tempo real.
+
 ## Teste em dois terminais
 
 Use um Redis de desenvolvimento. Nos dois terminais, configure o mesmo servidor e o mesmo prefixo.

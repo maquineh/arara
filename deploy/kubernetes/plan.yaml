@@ -1,0 +1,65 @@
+---
+# Source: arara/templates/job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: arara-loja-plan
+  labels:
+    app.kubernetes.io/name: arara
+    app.kubernetes.io/instance: "loja"
+    app.kubernetes.io/component: "plan"
+spec:
+  suspend: false
+  parallelism: 1
+  completions: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: arara
+        app.kubernetes.io/instance: "loja"
+        app.kubernetes.io/component: "plan"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      restartPolicy: Never
+      containers:
+        - name: plan
+          args: ["plan"]
+          image: "registry.example.org/equipe/loja:0.1.0"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          envFrom:
+            - secretRef:
+                name: "loja-ddl"
+          env:
+            - name: ARARA_OUTBOX
+              value: "0"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp

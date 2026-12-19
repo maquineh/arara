@@ -1,8 +1,33 @@
-# Arara 0.7.0
+# Arara 0.8.0
 
 O Arara é um microframework Rust com rotas inspiradas no Sinatra. A CLI cria uma aplicação para PostgreSQL ou Oracle e gera uma API por recurso, com DTOs validados, documentação interativa e permissões do Keycloak. O Redis é opcional. O [Arara ORM 0.4.1](crates/arara-orm) continua independente do framework.
 
-## Novidades da v0.7
+## Novidades da v0.8
+
+| Recurso | O que muda na aplicação |
+| --- | --- |
+| [API Gateway](docs/gateway.md) | Encaminhe chamadas HTTP por serviço e método com autorização Keycloak, isolamento por tenant, descoberta e circuit breaker |
+| [gRPC](docs/grpc.md) | Sirva contratos Protobuf em uma porta HTTP/2 com TLS, verificação de saúde e autenticação. Registre também seus próprios serviços |
+| [Event Bus persistente](docs/durable.md) | Escolha Kafka ou RabbitMQ para publicação confirmada, grupos de consumo, novas tentativas e isolamento de falhas |
+| [Transactional Outbox](docs/outbox.md) | Grave cada mudança do CRUD e seu evento na mesma transação. Use a Inbox para deduplicar efeitos no consumidor |
+| [Saga](docs/saga.md) | Retome etapas interrompidas e compense as já concluídas em ordem inversa usando um diário SQLite persistente |
+| [Kubernetes e Helm](docs/kubernetes.md) | Gere manifestos e chart com probes, Jobs de planejamento e migração, Secrets separados e opções de escala |
+| [Arara Admin](docs/admin.md) | Acompanhe as integrações em **Operações**, filtre sagas e reenvie falhas definitivas da Outbox com confirmação e papéis do Keycloak |
+
+![Operações do Arara Admin com duas rotas do gateway, chamadas gRPC, eventos publicados e três sagas de teste](docs/operacoes.png)
+
+### Testar duas integrações sem infraestrutura externa
+
+Execute na raiz do repositório. O primeiro exemplo testa um cliente gRPC local e encerra. O segundo sobe o gateway e um catálogo de demonstração. Em outro terminal, rode `curl -i http://127.0.0.1:3108/gateway/itens/42`.
+
+```sh
+cargo run --locked --no-default-features --features grpc --example grpc
+cargo run --locked --no-default-features --features gateway --example gateway
+```
+
+Os [projetos gerados pela CLI](docs/cli.md) compilam a feature `platform` por padrão. Cada integração é ativada por configuração. Para usar Kafka ou RabbitMQ com o CRUD, siga o [roteiro da Outbox](docs/outbox.md) antes de executar `migrate`. O barramento oferece entrega **pelo menos uma vez**. O diário de sagas deve ter armazenamento persistente e uma única réplica por arquivo. Confira os [testes e limites da versão](docs/validacao.md).
+
+## Recursos da v0.7
 
 | Recurso | Como usar |
 | --- | --- |
@@ -51,7 +76,7 @@ Abra [a demonstração local](http://127.0.0.1:3106/). O contador recebe os mesm
 
 ## Gerar uma API de produtos
 
-Com Rust 1.88 ou posterior, instale a CLI na raiz do repositório e crie o projeto em uma pasta vizinha.
+Com Rust 1.88 ou posterior, instale a CLI na raiz do repositório e crie o projeto em uma pasta vizinha. Para compilar `platform` no Linux, instale compiladores C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
 
 ```sh
 cargo install --locked --path crates/arara-cli
@@ -62,7 +87,7 @@ arara generate crud produto nome:string:min=2:max=120 preco:i64:min=0 ativo:bool
 cargo check
 ```
 
-Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v0.7.0` do repositório privado.
+Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v0.8.0` do repositório privado.
 
 Exporte as [variáveis de conexão](docs/bancos.md) indicadas em `.env.example`. O aplicativo lê o ambiente do processo. Para PostgreSQL, informe `ARARA_POSTGRES_URL`. Em um banco de desenvolvimento exclusivo, revise o SQL antes de aplicar as mudanças.
 
@@ -116,7 +141,7 @@ Use uma conta com acesso ao [repositório privado](https://github.com/maquineh/a
 
 ```toml
 [dependencies]
-arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.7.0", default-features = false, features = ["postgres"] }
+arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.8.0", default-features = false, features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -124,7 +149,7 @@ Para uma aplicação web que usa `arara::orm`, a dependência do framework já i
 
 ```toml
 [dependencies]
-arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.7.0", default-features = false, features = ["orm", "oracle"] }
+arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.8.0", default-features = false, features = ["orm", "oracle"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -187,7 +212,7 @@ Para integrar em outra aplicação, use `App::new().orm(db)` e receba `Extension
 
 ## Uso independente
 
-Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.7.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
+Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.8.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
 
 As [migrations da biblioteca](migrations) demonstram o cadastro de livros. A API de estoque possui histórico e migrations próprios. O banco de identidades usa os arquivos de [sql](sql).
 
@@ -232,7 +257,7 @@ Para consumir de outra aplicação Rust, coloque os dois projetos lado a lado. U
 
 ```toml
 [dependencies]
-arara = { path = "../arara-v0.7.0", features = ["orm", "postgres"] }
+arara = { path = "../arara-v0.8.0", features = ["orm", "postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
 ```

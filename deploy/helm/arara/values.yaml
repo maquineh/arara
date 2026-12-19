@@ -1,0 +1,58 @@
+# api instala o servidor. Use plan e migrate somente via helm template.
+mode: api
+image:
+  repository: registry.example.org/equipe/loja
+  tag: "0.1.0"
+  # Se definido, o digest tem prioridade sobre a tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+  pullSecret: ""
+
+# Secrets existentes no namespace. O Job recebe somente o Secret de migração.
+existingSecret: loja-runtime
+migrationSecret: loja-ddl
+# Arquivos de CA ou Oracle Net opcionais montados em /etc/arara/db.
+databaseFilesSecret: ""
+tenants: ""
+outbox:
+  enabled: false
+
+# Apenas configurações públicas. URLs com senha, tokens e chaves ficam no Secret.
+settings:
+  ARARA_KEYCLOAK_ISSUER: https://id.example.org/realms/arara
+  ARARA_KEYCLOAK_AUDIENCE: "loja"
+  ARARA_KEYCLOAK_CLIENT_ID: "loja"
+  ARARA_ADMIN: "0"
+
+replicaCount: 2
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPU: 70
+pdb:
+  enabled: true
+grpc:
+  enabled: false
+  tlsSecret: ""
+saga:
+  # Um PVC existente para o SQLite exige replicaCount=1 e HPA desativado.
+  existingClaim: ""
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecret: ""
+  paths:
+    - /gateway
+networkPolicy:
+  enabled: false
+  # Namespaces autorizados a acessar as portas do servidor.
+  allowedNamespaces: []

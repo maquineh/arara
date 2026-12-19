@@ -23,6 +23,8 @@ use crate::{
 use std::sync::Arc;
 mod access;
 mod operations;
+#[cfg(feature = "platform")]
+mod platform;
 mod routes;
 mod service;
 use access::Runtime;
@@ -195,24 +197,36 @@ impl Application {
         if targets.is_empty() {
             targets.push(Tenant::single());
         }
+        #[cfg(feature = "platform")]
+        let boxes = platform::outboxes(&db, &targets)?;
+        #[cfg(not(feature = "platform"))]
+        if flag("ARARA_OUTBOX")?
+            || (command == "serve"
+                && [
+                    "ARARA_GATEWAY_ROUTES",
+                    "ARARA_GRPC_BIND",
+                    "ARARA_DURABLE_BACKEND",
+                    "ARARA_SAGA_PATH",
+                ]
+                .iter()
+                .any(|key| env::var_os(key).is_some()))
+        {
+            return Err("ative a feature platform para usar as integrações da v0.8".into());
+        }
         for tenant in targets {
             for item in &self.resources {
                 let plan = (item.migration)(&db, &tenant, command == "migrate").await?;
-                if command == "serve" {
-                    if !plan.is_empty() {
-                        return Err(format!(
-                            "migration pendente em {}. Execute plan e migrate",
-                            plan.table
-                        )
-                        .into());
-                    }
-                } else {
-                    pending |= !plan.is_empty();
-                    for statement in plan.statements {
-                        println!("{statement};");
-                    }
-                }
+                pending |= check_plan(&command, plan)?;
             }
+        }
+        #[cfg(feature = "platform")]
+        for outbox in &boxes {
+            let plan = if command == "migrate" {
+                outbox.migrate().await?
+            } else {
+                outbox.plan().await?
+            };
+            pending |= check_plan(&command, plan)?;
         }
         if command != "serve" {
             if !pending {
@@ -236,7 +250,40 @@ impl Application {
         } else {
             Some(Keycloak::from_env()?)
         };
-        self.serve(db, auth, tenants, bind).await
+        self.serve(
+            db,
+            auth,
+            tenants,
+            bind,
+            #[cfg(feature = "platform")]
+            boxes,
+        )
+        .await
+    }
+}
+
+fn check_plan(command: &str, plan: Plan) -> Result<bool> {
+    if plan.is_empty() {
+        return Ok(false);
+    }
+    if command == "serve" {
+        return Err(format!(
+            "migration pendente em {}. Execute plan e migrate",
+            plan.table
+        )
+        .into());
+    }
+    for statement in plan.statements {
+        println!("{statement};");
+    }
+    Ok(true)
+}
+
+fn flag(name: &str) -> Result<bool> {
+    match env::var(name).as_deref() {
+        Err(env::VarError::NotPresent) | Ok("0") => Ok(false),
+        Ok("1") => Ok(true),
+        _ => Err(format!("{name} deve ser 0 ou 1").into()),
     }
 }
 

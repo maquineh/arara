@@ -1,0 +1,16 @@
+syntax = "proto3";
+package arara.v1;
+
+// Informações da instância que recebeu a chamada.
+service Runtime {
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse);
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  string name = 1;
+  string version = 2;
+  uint64 uptime_seconds = 3;
+  repeated string services = 4;
+}

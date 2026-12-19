@@ -29,6 +29,7 @@
     <div class="label">Monitoramento</div>
     <nav aria-label="Painéis">
       <a href="#geral" data-view="geral"><i data-icon="grid"></i>Visão geral</a>
+      <a href="#operacoes" data-view="operacoes"><i data-icon="flow"></i>Operações</a>
       <a href="#http" data-view="http"><i data-icon="pulse"></i>Tráfego HTTP</a>
       <a href="#servicos" data-view="servicos"><i data-icon="nodes"></i>Serviços</a>
       <a href="#cron" data-view="cron"><i data-icon="clock"></i>Agendamentos</a>
@@ -53,6 +54,51 @@
         </div>
       </div>
       <p id="notice" role="status" hidden></p>
+      <section id="operations" data-in="operacoes">
+        <div id="opMetrics" aria-label="Indicadores das integrações"></div>
+        <div class="ops-grid">
+          <section class="card">
+            <div class="caption"><h2>API Gateway</h2><span id="routeCount" class="quiet"></span></div>
+            <div id="gateways" class="scroll"></div>
+          </section>
+          <section class="card">
+            <div class="caption"><h2>Servidor gRPC</h2><span id="grpcState"></span></div>
+            <div id="grpcServices"></div>
+          </section>
+          <section class="card">
+            <div class="caption"><h2>Outbox transacional</h2><span id="deliveryState"></span></div>
+            <div id="delivery"></div>
+            <div id="retryRow" hidden>
+              <span>Confira os efeitos nos consumidores antes de repetir.</span>
+              <button id="retryDead"><i data-icon="refresh"></i>Reenviar falhas</button>
+            </div>
+          </section>
+          <section class="card">
+            <div class="caption"><h2>Eventos persistentes</h2><span id="brokerName"></span></div>
+            <div id="broker"></div>
+          </section>
+          <section class="card wide">
+            <div class="caption">
+              <h2>Sagas recentes</h2>
+              <select id="sagaFilter" aria-label="Filtrar sagas por estado">
+                <option value="all">Todos os estados</option>
+                <option value="running">Em execução</option>
+                <option value="completed">Concluídas</option>
+                <option value="pending">Pendentes</option>
+                <option value="compensating">Em compensação</option>
+                <option value="compensated">Compensadas</option>
+                <option value="failed">Falhas</option>
+              </select>
+            </div>
+            <div id="sagaList" class="scroll"></div>
+          </section>
+        </div>
+        <dialog id="retryDialog" aria-labelledby="confirmTitle">
+          <h2 id="confirmTitle">Reenviar eventos com falha?</h2>
+          <p>As falhas definitivas de todos os tenants voltarão à fila com os IDs originais. Consumidores sem deduplicação podem repetir efeitos.</p>
+          <div><button id="cancelRetry">Cancelar</button><button id="confirmRetry">Reenviar eventos</button></div>
+        </dialog>
+      </section>
       <section id="kpis" data-in="geral http" aria-label="Indicadores HTTP"></section>
       <div class="panels">
         <section id="traffic" class="card" data-in="geral http">

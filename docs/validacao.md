@@ -1,4 +1,31 @@
-# Validação do Arara 0.7.0
+# Validação do Arara 0.8.0
+
+**258 testes Rust distintos passaram** em Linux com Rust 1.98. O workspace tem 276 testes, dos quais 53 são de integração externa. Além dos 223 testes da execução padrão com todas as features, passaram 35 testes externos. Os 18 restantes exigem Oracle Client e um banco Oracle de teste.
+
+| Execução | Aprovações | Cobertura |
+| --- | ---: | --- |
+| Workspace com todas as features | 223 | Inclui gateway, gRPC, diário de sagas, SQL da Outbox, painel e geração de projetos |
+| PostgreSQL 17.12 com TLS | 23 | ORM, schemas, concorrência, rollback da Outbox e deduplicação transacional |
+| Redis | 7 | Cache, limites, descoberta, Cron e distribuição em tempo real |
+| RabbitMQ 4.0.5 | 2 | Jobs e barramento persistente, incluindo repetição com TLS |
+| Kafka 4.3.2 | 1 | Persistência, reentrega, grupos e isolamento das falhas |
+| Descoberta OIDC | 1 | Metadados e chaves de Google, GitLab.com e ambientes de homologação e produção do gov.br |
+| Docker Compose | 1 | Configuração das variantes PostgreSQL e Oracle com os perfis de eventos e jobs |
+
+### Testes complementares
+
+- A API gerada, com Keycloak 26.4.2, PostgreSQL, Redis e RabbitMQ, passou em **169 verificações HTTP**. Foram 48 de CRUD, 14 de Admin e telemetria, 15 de gateway, 37 de isolamento e limites e 55 de Outbox e Operações. WebSocket e SSE entregaram 12 notificações. Duas réplicas com Redis Pub/Sub entregaram as dez notificações esperadas. Veja o [roteiro](testes-api.md).
+- A falha forçada na gravação do evento desfez a gravação do produto. Com o broker indisponível, a pendência sobreviveu ao reinício da API e manteve o ID ao ser publicada. O teste de reenvio simulou o estado de falha definitiva e verificou papéis, confirmação e preservação do ID.
+- Kafka e RabbitMQ recuperaram os eventos com o mesmo ID após reiniciar os brokers com seus respectivos dados. O exemplo da Outbox com PostgreSQL produziu dois efeitos de negócio para três entregas, incluindo uma repetição. O exemplo de Saga retomou o processamento em outro processo após interrupção forçada.
+- O [cliente Python](../tests/grpc_tls.py) verificou o serviço Rust por gRPC com TLS. A execução do [Arara Admin](admin.md) no Chromium 158 incluiu 18 chamadas gRPC, filtros, permissões e reenvio em uma aplicação de teste. A interface foi verificada com larguras de 390, 760, 1.024 e 1.420 pixels.
+- O [teste de implantação](../deploy/check.sh) validou 19 recursos contra os schemas do Kubernetes 1.32, comparou os manifestos com o chart, executou quatro perfis de lint estrito do Helm e conferiu a rejeição de 13 configurações inválidas.
+- Passaram as verificações de formatação, Clippy e documentação com avisos tratados como erros. Os dois projetos gerados com três CRUDs compilaram com a plataforma e os exemplos. As variantes sem plataforma passaram no `cargo check`. O conjunto de fontes usado no contexto do Dockerfile também compilou localmente.
+
+### Limites
+
+Os testes usaram processos locais. O ambiente não disponibilizou daemon Docker, cluster Kubernetes ou Oracle real. As imagens, a instalação em cluster e a execução das migrations no Oracle precisam de validação nesses ambientes. O suporte a Saga desta versão usa SQLite com um diário por instância. Os testes de recuperação não simulam a perda do volume.
+
+## Histórico da v0.7.0
 
 **226 testes Rust distintos passaram** em Linux com Rust 1.98. O workspace tem 244 testes, incluindo os de integração externa. A primeira rodada executou 196. Das 48 verificações externas, 30 foram executadas em rodadas específicas. As 18 restantes dependem de Oracle Client e de uma instância Oracle de teste.
 

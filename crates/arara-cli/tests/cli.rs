@@ -59,7 +59,7 @@ fn new_selects_provider_and_never_replaces_an_existing_project() {
     let app = tmp.app();
     cli(&tmp.0, &["new", "loja"], false);
     let manifest = fs::read_to_string(app.join("Cargo.toml")).unwrap();
-    assert!(manifest.contains("tag = \"v0.7.0\""));
+    assert!(manifest.contains("tag = \"v0.8.0\""));
     assert!(manifest.contains("[\"crud\", \"oracle\"]"));
     assert!(
         fs::read_to_string(app.join("src/main.rs"))
@@ -168,6 +168,13 @@ fn rejects_reserved_words_injection_and_ambiguous_rules_before_writing() {
         "../produtos",
         "realm",
         "docs",
+        "admin",
+        "health",
+        "metrics",
+        "gateway",
+        "arara_inbox",
+        "arara_outbox",
+        "arara_outbox_due",
         "join",
         "itens;DROP",
         "arara.teste",

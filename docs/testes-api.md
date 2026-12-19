@@ -1,6 +1,6 @@
 # Teste de ponta a ponta da CLI
 
-Este roteiro usa um aplicativo gerado, um banco de teste vazio, Redis e um processo local do Keycloak. As credenciais das seis contas de serviço são aleatórias. O teste inicia o emissor em loopback, importa um realm descartável, obtém access tokens via `client_credentials` e encerra o servidor ao terminar.
+Este roteiro usa um aplicativo gerado, um banco de teste vazio, Redis e um processo local do Keycloak. As credenciais das sete contas de serviço são aleatórias. O teste inicia o emissor em loopback, importa um realm descartável, obtém access tokens via `client_credentials` e encerra o servidor ao terminar.
 
 ## Preparar
 
@@ -63,3 +63,25 @@ A execução inclui o contrato original, o [teste com dois processos](../tests/t
 O [teste do Admin](../tests/admin_e2e.py) também verifica se o modo sem autenticação impede a inicialização do painel, se os tokens de leitura e operação obedecem aos papéis de cliente e se o segredo de coleta de métricas fica separado do acesso administrativo. O agendador abre uma transação de teste e executa rollback.
 
 O [teste distribuído](../tests/distributed_e2e.py) usa o Redis configurado e duas réplicas da API gerada. Ele cria, atualiza e exclui produtos alternando o processo de origem. Quatro conexões SSE conferem dez entregas, sem duplicação nem cruzamento de tenants.
+
+## Gateway, Outbox e Operações
+
+O [teste do gateway](../tests/gateway_e2e.py) é executado no roteiro básico. Ele sobe a API e um destino local, verifica encaminhamento, método, Bearer e papéis do Keycloak e consulta os contadores no painel.
+
+Para acrescentar o [teste da Outbox](../tests/platform_e2e.py), prepare outra base de teste vazia, os dois schemas do roteiro anterior e um vhost descartável de RabbitMQ. Instale `pika` no ambiente Python e `psql` no `PATH`. Aponte `ARARA_RABBITMQ_TEST_URL` para o vhost AMQP local. Configure `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, autenticação e parâmetros de TLS do libpq para que `psql` acesse o mesmo banco e usuário da API. O teste usa um schema adicional com nome aleatório, altera uma constraint e simula uma falha definitiva nos dados de teste.
+
+```sh
+export ARARA_CLI_E2E=1 ARARA_TENANT_E2E=1 ARARA_OUTBOX_E2E=1
+python3 tests/keycloak_e2e.py "$work/target/debug/loja"
+```
+
+Para incluir o [teste visual](../tests/admin_browser.py) na mesma execução, rode o bloco abaixo **antes** de iniciar o roteiro. Instale `playwright` e `grpcio` no ambiente Python e o Chromium do Playwright ou defina `CHROMIUM_BIN` para o caminho do navegador local.
+
+```sh
+(cd "$work/loja" && cargo build --locked --example saga --target-dir "$work/target")
+export ARARA_ADMIN_BROWSER=1
+export ARARA_SAGA_EXAMPLE="$work/target/debug/examples/saga"
+export ARARA_ADMIN_SCREENSHOT="$work/operacoes.png"
+```
+
+O teste exige rollback quando a gravação do evento falha e verifica se a API, após reiniciar com o broker acessível, retoma o envio com o ID original. A rota de reenvio recusa o leitor, o operador sem o papel adicional e a chamada sem confirmação. O Chromium exercita o filtro de sagas, cancelamento e confirmação de reenvio, quatro larguras de tela e a saída do painel.

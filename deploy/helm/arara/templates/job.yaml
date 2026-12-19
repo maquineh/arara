@@ -1,0 +1,23 @@
+{{- if ne .Values.mode "api" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "arara.name" . | trunc 55 | trimSuffix "-" }}-{{ .Values.mode }}
+  labels:{{- include "arara.labels" . | nindent 4 }}
+spec:
+  suspend: {{ eq .Values.mode "migrate" }}
+  parallelism: 1
+  completions: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:{{- include "arara.labels" . | nindent 8 }}
+    spec:{{- include "arara.pod" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: {{ .Values.mode }}
+          args: [{{ .Values.mode | quote }}]
+          {{- include "arara.container" . | nindent 10 }}
+{{- end }}

@@ -4,13 +4,19 @@ resolver = "3"
 
 [package]
 name = "arara"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
 
 [features]
+platform = ["crud", "gateway", "grpc", "outbox", "saga"]
+gateway = ["discovery", "keycloak", "observability"]
+grpc = ["dep:http-body", "dep:tonic", "dep:tonic-prost", "dep:tonic-health", "dep:prost", "dep:sha2", "dep:subtle"]
+durable = ["jobs", "dep:rdkafka", "dep:sha2"]
+outbox = ["durable", "orm"]
+saga = ["dep:rusqlite", "dep:sha2", "dep:futures-util"]
 crud = ["orm", "swagger", "keycloak", "redis", "realtime", "admin"]
 admin = ["discovery", "events", "cron", "keycloak", "observability"]
 discovery = ["dep:reqwest", "redis"]
@@ -34,6 +40,12 @@ oracle = ["dep:arara-db", "arara-db/oracle", "arara-orm?/oracle"]
 orm = ["dep:arara-orm"]
 
 [dependencies]
+http-body = { version = "1", optional = true }
+tonic = { version = "0.14", features = ["tls-ring", "tls-native-roots"], optional = true }
+tonic-health = { version = "0.14", optional = true }
+tonic-prost = { version = "0.14", optional = true }
+prost = { version = "0.14", optional = true }
+rdkafka = { version = "0.38", features = ["ssl"], optional = true }
 arara-macros = { path = "crates/arara-macros" }
 croner = { version = "3", optional = true }
 opentelemetry = { version = "0.31", default-features = false, features = ["trace"], optional = true }
@@ -129,3 +141,23 @@ required-features = ["cron"]
 [[example]]
 name = "observability"
 required-features = ["observability"]
+
+[[example]]
+name = "gateway"
+required-features = ["gateway"]
+
+[[example]]
+name = "grpc"
+required-features = ["grpc"]
+
+[[example]]
+name = "durable"
+required-features = ["durable"]
+
+[[example]]
+name = "outbox"
+required-features = ["outbox", "postgres"]
+
+[[example]]
+name = "saga"
+required-features = ["saga"]

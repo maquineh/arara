@@ -11,6 +11,7 @@ x-broker: &broker
 services:
   api:
     build: *build
+    stop_grace_period: 60s
     ports:
       - "127.0.0.1:${ARARA_PORT:-3000}:3000"
     environment:
@@ -26,6 +27,15 @@ services:
       ARARA_RATE_WINDOW_SECONDS: "${ARARA_RATE_WINDOW_SECONDS:-60}"
       ARARA_TENANTS:
       ARARA_STREAM_ORIGIN:
+      ARARA_GATEWAY_ROUTES:
+      ARARA_OUTBOX:
+      ARARA_DURABLE_BACKEND:
+      ARARA_DURABLE_PREFIX:
+      ARARA_DURABLE_GROUPS:
+      ARARA_KAFKA_BROKERS:
+      ARARA_KAFKA_TLS:
+      ARARA_KAFKA_USERNAME:
+      ARARA_KAFKA_PASSWORD:
       ARARA_ADMIN:
       ARARA_METRICS_TOKEN:
       ARARA_OTLP_ENDPOINT:
@@ -77,7 +87,7 @@ services:
       - redis-data:/data
 
   rabbitmq:
-    profiles: ["jobs"]
+    profiles: ["jobs", "events"]
     image: rabbitmq:4
     hostname: rabbitmq
     environment:

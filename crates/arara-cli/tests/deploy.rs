@@ -72,12 +72,24 @@ fn docker_build_uses_named_context_and_no_secrets_in_either_source_mode() {
         let ignore = app.file(".dockerignore");
         assert_eq!(ignore.lines().next(), Some("**"));
         assert!(ignore.contains("**/.env*"));
+        assert!(ignore.lines().any(|line| line == "!examples/*.rs"));
+        for example in ["grpc", "saga", "gateway", "durable"] {
+            assert!(manifest.contains(&format!(r#"name = "{example}""#)));
+            assert!(
+                app.0
+                    .join("loja/examples")
+                    .join(format!("{example}.rs"))
+                    .is_file()
+            );
+        }
         let compose = app.file("compose.yaml");
         assert!(compose.contains("ARARA_CONTEXT"));
         assert!(compose.contains("127.0.0.1:"));
         assert_eq!(compose.matches("ports:").count(), 1);
         assert!(!compose.contains("ARARA_DEV_NO_AUTH"));
         assert!(compose.contains("profiles: [\"jobs\"]"));
+        assert!(compose.contains("stop_grace_period: 60s"));
+        assert!(compose.contains("\"events\""));
         assert!(compose.contains("pg-socket:/var/run/postgresql:ro"));
         assert!(!compose.contains("ARARA_ORACLE_"));
         assert!(
@@ -110,7 +122,17 @@ fn compose_config_resolves_both_backends_and_worker() {
         let app = Project::new(db, false);
         let out = Command::new(&binary)
             .current_dir(app.0.join("loja"))
-            .args(["--profile", "jobs", "config", "--format", "json"])
+            .args([
+                "--profile",
+                "jobs",
+                "--profile",
+                "events",
+                "config",
+                "--format",
+                "json",
+            ])
+            .env("ARARA_OUTBOX", "1")
+            .env("ARARA_DURABLE_BACKEND", "rabbitmq")
             .env(
                 "ARARA_CONTEXT",
                 PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
@@ -135,6 +157,59 @@ fn compose_config_resolves_both_backends_and_worker() {
         let services = &doc["services"];
         assert_eq!(services["api"]["ports"][0]["host_ip"], "127.0.0.1");
         assert_eq!(services["worker"]["command"][0], "work");
+        let api = &services["api"]["environment"];
+        assert_eq!(api["ARARA_DURABLE_BACKEND"], "rabbitmq");
+        assert_eq!(api["ARARA_OUTBOX"], "1");
+        assert!(
+            services["rabbitmq"]["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p == "events")
+        );
         assert_eq!(services["postgres"].is_object(), db == "postgres");
+    }
+}
+
+#[test]
+fn platform_templates_include_helm_and_isolate_migrations() {
+    let app = Project::new("postgres", false);
+    let dir = app.0.join("loja");
+    for name in ["grpc", "gateway", "saga", "durable"] {
+        assert!(
+            app.file(&format!("examples/{name}.rs"))
+                .contains("fn main(")
+        );
+    }
+    assert!(
+        app.file("Cargo.toml")
+            .contains(r#"platform = ["arara/platform"]"#)
+    );
+    let api = app.file("deploy/kubernetes/api.yaml");
+    for value in [
+        "/health/ready",
+        "/health/live",
+        "loja-runtime",
+        "readOnlyRootFilesystem: true",
+    ] {
+        assert!(api.contains(value));
+    }
+    assert!(!api.contains("loja-ddl"));
+    let migration = app.file("deploy/kubernetes/migrate.yaml");
+    assert!(migration.contains("suspend: true") && migration.contains("loja-ddl"));
+    assert!(app.file("deploy/kubernetes/plan.yaml").contains("loja-ddl"));
+    assert!(dir.join("deploy/helm/arara/templates/ops.yaml").is_file());
+    assert!(dir.join("deploy/helm/arara/values.schema.json").is_file());
+    let result = Command::new(env!("CARGO_BIN_EXE_arara"))
+        .current_dir(&app.0)
+        .args(["new", "minha_loja", "--db", "oracle"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    for file in ["helm/arara/values.yaml", "kubernetes/api.yaml"] {
+        let value = fs::read_to_string(app.0.join("minha_loja/deploy").join(file)).unwrap();
+        assert!(value.contains("minha-loja-runtime"));
+        assert_eq!(value.matches(r#""minha_loja""#).count(), 2);
+        assert!(!value.contains("minha_loja-runtime"));
     }
 }

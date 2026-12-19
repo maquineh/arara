@@ -46,7 +46,17 @@ pub mod circuit;
 pub mod cron;
 #[cfg(feature = "discovery")]
 pub mod discovery;
+#[cfg(feature = "durable")]
+pub mod durable;
 #[cfg(feature = "events")]
 pub mod events;
+#[cfg(feature = "gateway")]
+pub mod gateway;
+#[cfg(feature = "grpc")]
+pub mod grpc;
 #[cfg(feature = "observability")]
 pub mod observability;
+#[cfg(feature = "outbox")]
+pub mod outbox;
+#[cfg(feature = "saga")]
+pub mod saga;

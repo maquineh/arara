@@ -1,0 +1,22 @@
+syntax = "proto3";
+package loja.v1;
+
+// Contrato do catálogo em memória dos testes de integração.
+service Catalogo {
+  rpc Consultar(Consulta) returns (Produto);
+  rpc Listar(Filtro) returns (stream Produto);
+}
+
+message Consulta {
+  uint64 id = 1;
+}
+
+message Filtro {
+  uint64 minimo_centavos = 1;
+}
+
+message Produto {
+  uint64 id = 1;
+  string nome = 2;
+  uint64 centavos = 3;
+}

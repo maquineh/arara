@@ -50,11 +50,28 @@ O painel fica desligado por padrão. A combinação `ARARA_ADMIN=1` com `ARARA_D
 
 O navegador guarda o token na memória da página e o envia no cabeçalho de autorização. A saída limpa a sessão local. Um token inválido ou expirado recebe 401. A falta de permissão recebe 403. O painel consulta o servidor a cada cinco segundos enquanto a aba está visível. O botão de pausa no topo interrompe somente a atualização dos dados.
 
+## Operações da v0.8
+
+Na API gerada, entre em `/admin#operacoes`. O endpoint `GET /admin/api/overview` fornece o objeto `integrations` e o sinalizador `replay`. Sistemas sem configuração aparecem como desativados. Se a consulta ao banco ou ao diário falhar, o painel indica indisponibilidade.
+
+![Operações da API loja após o reenvio de um evento de teste](operacoes.png)
+
+- **API Gateway e gRPC** mostram rotas, serviços, chamadas e erros da instância atual. O gateway discrimina recusas de acesso.
+- **Eventos persistentes** mostra os contadores locais do [cliente Kafka ou RabbitMQ](durable.md). As confirmações reiniciam com o processo. O total de publicações da Outbox vem do banco e pode ser maior.
+- **Outbox transacional** agrega os schemas de todos os tenants configurados. Uma consulta que ultrapassa três segundos pode indicar indisponibilidade mesmo com o publicador ativo.
+- **Sagas recentes** permite filtrar as 20 últimas atualizações por estado. Exibe nome do fluxo, etapas e horário. Os dados de entrada e resultados ficam fora do painel. Para retomar um fluxo, use o [orquestrador](saga.md) na aplicação.
+
+### Reenviar falhas definitivas
+
+Investigue e corrija o motivo da falha antes de usar a ação. Ela exige **os dois papéis de cliente** `arara:admin:write` e `arara:outbox:retry`. A chave da demonstração local não permite reenvios. Depois da confirmação, o navegador faz `POST /admin/api/outbox/retry` com `X-Arara-Confirm: retry-dead` e o token de acesso.
+
+A ação recoloca na fila as falhas definitivas de **todos os tenants configurados**, preservando os IDs. Cada schema é atualizado separadamente. A nova tentativa pode produzir duplicatas. Verifique o estado no painel e use consumidores idempotentes. Para operar um único tenant, consulte [Outbox::retry_dead](outbox.md). As mensagens já isoladas na fila de falhas de um consumidor seguem um fluxo de recuperação separado.
+
 ## Interpretar os dados
 
 - **HTTP** apresenta volume, média de requisições por segundo nos intervalos completos da janela, tempo até a resposta e proporção de erros 5xx. O ponto mais recente do gráfico representa um segundo parcial. Não são exibidos parâmetros das URLs nem dados dos usuários.
 - **Serviços** lista nomes, número de origens distintas e o circuito local de cada serviço. Um circuito fechado permite chamadas. Ele não garante que o destino esteja saudável. A tela diferencia a ausência de configuração de uma falha no registro.
 - **Agendamentos** mostra horários UTC e execuções. Pausar não cancela trabalho em andamento. A ação afeta somente o processo que recebeu a requisição e se perde no reinício. Em um cluster, use uma rota administrativa por réplica ou afinidade de instância. Para coordenação automática, consulte [Cron com Redis](cron.md).
-- **Eventos** mostra confirmações de publicação, mensagens remotas, falhas e reconexões. O [Event Bus](events.md) não armazena histórico para reenvio.
+- **Eventos** mostra confirmações de publicação, mensagens remotas, falhas e reconexões. O [Redis Pub/Sub](events.md) não armazena histórico para reenvio.
 
 As métricas do painel são agregadas entre tenants desta instância. Conceda os papéis administrativos apenas a operadores da aplicação. Para agregar várias instâncias e reter séries temporais, veja o [painel provisionado no Grafana](observability.md).

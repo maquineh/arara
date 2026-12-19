@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const icons = {
+  flow:'M3 3h6v6H3zM15 15h6v6h-6zM9 6h7q2 0 2 2v3M15 18H8q-2 0-2-2v-3',
   grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   pulse:'M2 12h5l3-9 4 18 3-9h5',
   nodes:'M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM12 8v4M5 16v-4h14v4',
@@ -41,6 +42,7 @@ const ms = n => (n > 0 && n < 0.01 ? '< 0,01' : format(n))+' ms';
 const badge = (text, cls='') => node('span','badge '+cls,text);
 const empty = msg => node('p','empty',msg);
 const notes = {
+  operacoes:'Tráfego desta instância, entrega de eventos e andamento das sagas',
   geral:'Métricas e atividade desta instância',
   http:'Contadores desde a inicialização. Erros correspondem a respostas 5xx.',
   servicos:'Registro de instâncias e estado dos circuitos locais por serviço.',
@@ -188,7 +190,7 @@ function events() {
 }
 function render() {
   const {http,uptime} = data;
-  const duration = uptime<60 ? uptime+' s' : Math.floor(uptime/3600)+' h '+Math.floor(uptime/60%60)+' min';
+  const duration = uptime<60 ? uptime+' s' : (uptime>=3600 ? Math.floor(uptime/3600)+' h ' : '')+Math.floor(uptime/60%60)+' min';
   $('service').textContent=data.service;
   $('version').textContent='v'+data.version;
   $('uptime').textContent='Em execução há '+duration;
@@ -207,6 +209,7 @@ function render() {
   routes(http);
   tasks();
   events();
+  if(view === "operacoes") operations();
 }
 function live() {
   $('auto').replaceChildren(icon(automatic?'pause':'play'),automatic?'A cada 5 s':'Retomar');
@@ -225,11 +228,15 @@ function exit(message='') {
   $('error').textContent=message;
   $('signin').querySelector('button').disabled=false;
   for (const id of ['kpis','serviceList','jobList','routeList','eventList','chart','service','busState','uptime','mode','stamp']) $(id).replaceChildren();
+  clearOperations();
+  $('notice').replaceChildren();
   $('secret').focus();
 }
 async function request(path, method) {
+  const headers={Authorization:'Bearer '+token};
+  if (path==='/outbox/retry' && method==='POST') headers['X-Arara-Confirm']='retry-dead';
   const res = await fetch('/admin/api'+path,{
-    method,headers:{Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',
+    method,headers,credentials:'omit',cache:'no-store',
     redirect:'error',signal:AbortSignal.timeout(8000)
   });
   if (!res.ok) throw new Error(String(res.status));
@@ -240,9 +247,14 @@ async function load(action) {
   busy=true;
   const current=generation;
   $('refresh').disabled=true;
+  $('retryDead').disabled=true;
   $('signin').querySelector('button').disabled=true;
   try {
-    if (action) await request(action,'POST');
+    let requeued;
+    if (action) {
+      const result = await request(action,'POST');
+      if (action==='/outbox/retry') requeued=(await result.json()).requeued;
+    }
     if (current !== generation) return;
     const response = await request('/overview','GET');
     const snapshot = await response.json();
@@ -255,6 +267,10 @@ async function load(action) {
     $('notice').hidden=true;
     live();
     section();
+    if (requeued!==undefined) {
+      $('notice').textContent='Eventos recolocados na fila: '+format(requeued)+'.';
+      $('notice').hidden=false;
+    }
   } catch(e) {
     if (current !== generation) return;
     if (e.message==='401') return exit('Token inválido ou expirado. Entre novamente.');
@@ -267,6 +283,7 @@ async function load(action) {
   } finally {
     if (current===generation) busy=false;
     $('refresh').disabled=false;
+    $('retryDead').disabled=false;
     $('signin').querySelector('button').disabled=false;
   }
 }
@@ -283,4 +300,4 @@ $('auto').onclick=()=>{automatic=!automatic;live();if(automatic) load();};
 window.addEventListener('hashchange',section);
 window.addEventListener('resize',chart);
 window.addEventListener('pagehide',()=>exit());
-setInterval(()=>{if(automatic && data && !document.hidden) load();},5000);
+setInterval(()=>{if(automatic && data && !document.hidden && !$('retryDialog').open) load();},5000);

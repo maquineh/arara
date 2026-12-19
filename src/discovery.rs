@@ -235,7 +235,7 @@ impl Discovery {
         Ok(entries.get(name).into_iter().flatten().cloned().collect())
     }
 
-    async fn route(&self, name: &str) -> Result<(Url, CircuitBreaker)> {
+    pub(crate) async fn route(&self, name: &str) -> Result<(Url, CircuitBreaker)> {
         validate_name(name)?;
         let entries = self.services().await?;
         let origins = entries.get(name).ok_or(Error::NotFound)?;

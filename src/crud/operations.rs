@@ -4,6 +4,7 @@ use super::{
     Scheduler, Tenants,
 };
 use crate::{admin::Admin, discovery::Discovery, observability::Observability};
+use axum::http::StatusCode;
 use std::{env, future::IntoFuture, net::SocketAddr, time::Duration};
 use tokio::time::timeout;
 
@@ -40,14 +41,15 @@ impl Application {
         auth: Option<Keycloak>,
         tenants: Tenants,
         bind: SocketAddr,
+        #[cfg(feature = "platform")] boxes: Vec<crate::outbox::Outbox>,
     ) -> Result<()> {
-        let admin = match env::var("ARARA_ADMIN").as_deref() {
-            Err(env::VarError::NotPresent) | Ok("0") => None,
-            Ok("1") => Some(
+        let admin = if super::flag("ARARA_ADMIN")? {
+            Some(
                 auth.clone()
                     .ok_or("ARARA_ADMIN=1 exige autenticação Keycloak")?,
-            ),
-            _ => return Err("ARARA_ADMIN deve ser 0 ou 1".into()),
+            )
+        } else {
+            None
         };
         let cache = RedisCache::from_env().await?;
         let options = Options {
@@ -64,14 +66,24 @@ impl Application {
         for configure in self.tasks.drain(..) {
             configure(&jobs)?;
         }
-        let mut app = self.base.service(jobs.clone()).service(obs.clone());
+        #[cfg(feature = "platform")]
+        let platform =
+            super::platform::Platform::start(&self.title, auth.clone(), discovery.clone(), boxes)
+                .await?;
+        let health = db.clone();
+        let mut app = self
+            .base
+            .service(jobs.clone())
+            .service(obs.clone())
+            .get("/health/live", async || StatusCode::OK)
+            .get("/health/ready", move || ready(health.clone()));
         if let Some(d) = discovery.as_ref() {
             app = app.service(d.clone());
         }
         if let Some(b) = bus.as_ref() {
             app = app.service(b.clone());
         }
-        if let Some(auth) = admin {
+        let panel = admin.map(|auth| {
             let mut panel = Admin::keycloak(&self.title, auth, obs.clone()).scheduler(jobs.clone());
             if let Some(d) = discovery.as_ref() {
                 panel = panel.discovery(d.clone());
@@ -79,8 +91,14 @@ impl Application {
             if let Some(b) = bus.as_ref() {
                 panel = panel.event_bus(b.clone());
             }
-            app = app.merge(panel.router());
-        }
+            panel
+        });
+        #[cfg(feature = "platform")]
+        let (app, panel) = platform.install(app, panel);
+        let app = match panel {
+            Some(admin) => app.merge(admin.router()),
+            None => app,
+        };
         self.base = obs.instrument(app);
         let router = self
             .assemble(db, auth, cache, options, bus.clone())
@@ -116,10 +134,22 @@ impl Application {
         {
             tracing::warn!("prazo de encerramento das tarefas excedido");
         }
+        #[cfg(feature = "platform")]
+        platform.shutdown().await;
         if let Some(bus) = bus {
             bus.shutdown().await;
         }
         obs.shutdown().await?;
         Ok(result?)
+    }
+}
+
+// A indisponibilidade do broker pode ser absorvida pela outbox.
+// A API deixa de aceitar tráfego quando não consegue reservar o banco.
+async fn ready(db: Database) -> StatusCode {
+    let probe = async { db.begin().await?.rollback().await };
+    match timeout(Duration::from_secs(2), probe).await {
+        Ok(Ok(())) => StatusCode::OK,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
     }
 }

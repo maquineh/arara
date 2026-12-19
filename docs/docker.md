@@ -37,7 +37,7 @@ docker compose --profile jobs logs worker
 | `api` | Binário Rust executado com UID 10001, sem capabilities e com sistema de arquivos somente leitura. A porta fica em `127.0.0.1:3000` no host. Ajuste `ARARA_PORT` se necessário |
 | `postgres` | PostgreSQL 17 com volume de dados e socket Unix, sem TCP. `docker/init.sql` cria uma conta própria para a API. A conta pode criar tabelas em `public` e não é superusuária |
 | `redis` | Redis com autenticação e volume. Atende ao [cache](redis.md) e ao [limite por janela](rate-limit.md), configurado para 60 requisições em 60 segundos |
-| `rabbitmq` | Broker com hostname estável e volume de dados. Integra o perfil `jobs` |
+| `rabbitmq` | Broker com hostname estável e volume de dados. Integra os perfis `jobs` e `events` |
 | `worker` | Consumidor de `examples/jobs.rs` no perfil `jobs`. Aguarda o broker ficar saudável antes de iniciar |
 
 Para habilitar dois tenants novos, acrescente `ARARA_TENANTS=acme:loja_a,bravo:loja_b` ao `.env`, suba o PostgreSQL e crie os schemas antes do `plan`. No exemplo, apenas o administrador cria os schemas. A conta da API passa a ser proprietária deles.
@@ -52,9 +52,53 @@ SQL
 
 Ativar tenants em um banco com dados em `public` não transfere registros para os novos schemas. Planeje a migração dos dados e a autorização dos clientes antes de alterar o serviço.
 
+## Eventos do CRUD com RabbitMQ
+
+Com a imagem compilada e o `.env` preparado, exporte as opções abaixo em todas as etapas. O perfil `events` ativa o RabbitMQ sem iniciar o worker de jobs. Para um banco já em uso, planeje a interrupção das escritas enquanto atualiza o schema e as réplicas.
+
+```sh
+export ARARA_DURABLE_BACKEND=rabbitmq ARARA_OUTBOX=1
+export ARARA_DURABLE_PREFIX=loja-dev ARARA_DURABLE_GROUPS=default
+docker compose --profile events config --quiet
+docker compose --profile events up -d --wait rabbitmq
+docker compose run --rm api plan
+```
+
+Revise as tabelas e o índice indicados no plano. Aplique o SQL em um banco de desenvolvimento e inicie a API.
+
+```sh
+docker compose run --rm api migrate
+docker compose --profile events up -d
+curl -i http://127.0.0.1:3000/health/ready
+```
+
+Para Kafka, configure o broker externo conforme o [guia de eventos](durable.md) e dispense o perfil `events`. O Compose encaminha as variáveis de gateway e Admin, incluindo `ARARA_GATEWAY_ROUTES` e `ARARA_ADMIN`. O período de encerramento da API é de 60 segundos.
+
+## Adicionar gRPC e o diário de sagas
+
+O Compose básico publica somente HTTP. Para habilitar gRPC e Saga, salve o exemplo em `compose.override.yaml` ao lado do `compose.yaml`. Configure `TLS_DIR` como diretório com certificado e chave PEM legíveis pelo UID 10001, `SAGA_DIR` como diretório persistente gravável pelo mesmo UID e `ARARA_GRPC_TOKEN` como segredo aleatório exclusivo. Ambos os diretórios devem existir fora do código-fonte. Use um certificado que corresponda ao endereço de conexão.
+
+```yaml
+services:
+  api:
+    ports:
+      - "127.0.0.1:50051:50051"
+    environment:
+      ARARA_GRPC_BIND: "0.0.0.0:50051"
+      ARARA_GRPC_TOKEN: "${ARARA_GRPC_TOKEN:?configure o token gRPC}"
+      ARARA_GRPC_CERT: /etc/arara/grpc/tls.crt
+      ARARA_GRPC_KEY: /etc/arara/grpc/tls.key
+      ARARA_SAGA_PATH: /var/lib/arara/sagas.sqlite
+    volumes:
+      - "${TLS_DIR:?configure TLS_DIR}:/etc/arara/grpc:ro"
+      - "${SAGA_DIR:?configure SAGA_DIR}:/var/lib/arara"
+```
+
+Valide com `docker compose config --quiet` e reinicie com `docker compose up -d`. Mantenha uma réplica por diário. Veja o [guia Kubernetes e Helm](kubernetes.md) para usar um Secret de TLS e um volume persistente.
+
 ## Construção com contexto local ou Git
 
-O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v0.7.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
+O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v0.8.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
 
 Para construir fora do Compose, execute na pasta do aplicativo com `ARARA_CONTEXT` preenchida.
 
