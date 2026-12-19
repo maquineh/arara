@@ -59,13 +59,16 @@ fn new_selects_provider_and_never_replaces_an_existing_project() {
     let app = tmp.app();
     cli(&tmp.0, &["new", "loja"], false);
     let manifest = fs::read_to_string(app.join("Cargo.toml")).unwrap();
-    assert!(manifest.contains("tag = \"v0.6.0\""));
+    assert!(manifest.contains("tag = \"v0.7.0\""));
     assert!(manifest.contains("[\"crud\", \"oracle\"]"));
     assert!(
         fs::read_to_string(app.join("src/main.rs"))
             .unwrap()
             .contains("Database::from_oracle")
     );
+    for example in ["macros", "cron", "events", "admin", "discovery"] {
+        assert!(app.join(format!("examples/{example}.rs")).is_file());
+    }
     assert!(app.join(".env.example").is_file());
     assert!(!app.join(".env").exists());
 }

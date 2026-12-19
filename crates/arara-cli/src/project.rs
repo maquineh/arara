@@ -1,7 +1,7 @@
 use crate::{Result, generate, schema::identifier};
 use std::{fs, path::Path};
 
-const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.6.0""#;
+const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.7.0""#;
 
 fn dependency(explicit: Option<&Path>) -> Result<String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -84,6 +84,7 @@ required-features = ["jobs"]
 
 [dependencies]
 arara = {{ {source}, default-features = false, features = ["crud", "{db}"] }}
+serde_json = "1"
 serde = {{ version = "1", features = ["derive"] }}
 tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
 "#
@@ -118,6 +119,18 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
         dir.join("examples/controllers.rs"),
         include_str!("../../../examples/controllers.rs"),
     )?;
+    for (file, source) in [
+        ("macros.rs", include_str!("../../../examples/macros.rs")),
+        (
+            "discovery.rs",
+            include_str!("../../../examples/discovery.rs"),
+        ),
+        ("cron.rs", include_str!("../../../examples/cron.rs")),
+        ("events.rs", include_str!("../../../examples/events.rs")),
+        ("admin.rs", include_str!("../../../examples/admin.rs")),
+    ] {
+        fs::write(dir.join("examples").join(file), source)?;
+    }
     deployment(dir, name, db == "postgres")?;
     fs::create_dir(dir.join("src"))?;
     fs::create_dir(dir.join("src/api"))?;

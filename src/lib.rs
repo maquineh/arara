@@ -36,3 +36,17 @@ pub mod realtime;
 #[cfg(feature = "crud")]
 pub mod tenant;
 pub mod validation;
+
+pub use arara_macros::{controller, get, inject, post};
+#[cfg(feature = "admin")]
+pub mod admin;
+#[cfg(feature = "discovery")]
+pub mod circuit;
+#[cfg(feature = "cron")]
+pub mod cron;
+#[cfg(feature = "discovery")]
+pub mod discovery;
+#[cfg(feature = "events")]
+pub mod events;
+#[cfg(feature = "observability")]
+pub mod observability;

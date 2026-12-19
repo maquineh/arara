@@ -1,4 +1,28 @@
-# Validação do Arara 0.6.0
+# Validação do Arara 0.7.0
+
+**226 testes Rust distintos passaram** em Linux com Rust 1.98. O workspace tem 244 testes, incluindo os de integração externa. A primeira rodada executou 196. Das 48 verificações externas, 30 foram executadas em rodadas específicas. As 18 restantes dependem de Oracle Client e de uma instância Oracle de teste.
+
+| Execução | Aprovações | Cobertura |
+| --- | ---: | --- |
+| Workspace com todas as features | 196 | Inclui macros, Admin, Cron, descoberta, circuitos, publicação, métricas e propagação de contexto entre dois servidores |
+| PostgreSQL 17.12 com TLS 1.3 | 20 | Operações do ORM, migrations, schemas, transações e vínculos |
+| Redis 7.4.8 | 7 | Cache, limite distribuído, registro, expiração, coordenação do Cron, eventos entre réplicas e reconexão |
+| RabbitMQ 4.0.5 | 1 | Confirmação, tentativas e reentrega. A repetição com TLS não soma outro teste |
+| Descoberta OIDC | 1 | Metadados e chaves de Google, GitLab.com e dois ambientes do gov.br. A consulta de produção do gov.br passou após ampliar o prazo |
+| Docker Compose | 1 | Validação da configuração dos projetos gerados nos dois bancos com o perfil de jobs |
+
+O código passou em `cargo fmt --all --check`, Clippy com `-D warnings`, documentação com avisos tratados como erros e builds com features isoladas. Os projetos da CLI para PostgreSQL e Oracle receberam três recursos, passaram pela verificação dos exemplos e compilaram a API e o worker. O [roteiro de testes de API](testes-api.md) reproduz o fluxo.
+
+### Integrações do servidor
+
+- PostgreSQL, Redis e Keycloak 26.4.2 executaram em processos locais. Foram 48 verificações de CRUD, 37 de isolamento e cota e 14 de painel, autorização e métricas. A inicialização recusou a ativação do painel com autenticação desativada. O perfil de leitura não pôde alterar a agenda.
+- WebSocket e SSE entregaram 12 notificações no teste de tickets. Na verificação do Redis Pub/Sub, duas réplicas, dois tenants e quatro assinaturas SSE resultaram nas dez entregas esperadas. Não houve evento duplicado ou enviado ao outro tenant.
+- Prometheus 3.13.7 coletou o endpoint protegido. O OpenTelemetry Collector 0.145.0 recebeu 619 spans para 619 requisições. O Grafana OSS 12.4.17 exibiu os oito painéis com dados. O `promtool` e a validação de `telemetry/compose.yaml` passaram.
+- O Chromium 158 abriu o [Arara Admin](admin.md) em cinco larguras de 390 a 1.400 pixels. O teste exercitou login inválido e válido, as cinco seções, pausa e retomada do Cron e encerramento da sessão, sem chamadas a origens externas.
+
+A validação de Prometheus, Collector e Grafana usou os arquivos do projeto com caminhos, endereços e portas de teste ajustados para processos locais. O ambiente não tinha daemon Docker. A construção e execução das imagens, o acesso a Oracle real, Redis com TLS e execução em Windows ficam fora dessa validação. O Collector de demonstração não persiste os traces.
+
+## Histórico da v0.6.0
 
 **186 testes Rust distintos passaram** com Rust 1.98 em Linux. O total considera uma única execução de cada teste, mesmo quando repetido com outra configuração. As 18 integrações com Oracle real ainda dependem de Oracle Client e uma instância de testes.
 
@@ -11,7 +35,7 @@
 | Descoberta OIDC | 1 | Metadados de Google, GitLab.com e dos dois ambientes do gov.br |
 | Docker Compose 5.8.1 | 1 | Configuração dos projetos PostgreSQL e Oracle, incluindo o perfil de jobs |
 
-## Aplicações geradas e testes adicionais
+### Aplicações geradas e testes adicionais
 
 A instalação local da CLI e a geração de três recursos foram repetidas para os dois drivers. Ambos os projetos passaram em formatação, Clippy e compilação da API e do exemplo de jobs. O exemplo de controllers respondeu às requisições com os dois valores de nome esperados. O supervisor detectou um erro de compilação, manteve a versão anterior e aplicou a correção no próximo build. O teste de encerramento do supervisor rodou em Linux.
 
@@ -19,7 +43,7 @@ O [roteiro de integração](testes-api.md) usou PostgreSQL, Redis e Keycloak 26.
 
 Duas conexões WebSocket e duas SSE receberam, cada uma, os três eventos de gravação do tenant autorizado. Foram verificadas também a recusa de outra origem, a expiração, a impossibilidade de reutilizar o ticket e a ausência de eventos do outro tenant. No Chromium, a demonstração de tempo real atualizou o contador e respondeu ao eco. O Swagger UI carregou apenas recursos locais e devolveu 200 na consulta com Bearer. A especificação da API gerada passou na validação do schema OpenAPI 3.0.
 
-O ambiente não tinha daemon Docker. A validação do Compose não incluiu a construção ou execução das imagens, nem o socket Unix compartilhado do PostgreSQL. O script de inicialização e o acesso com a conta da aplicação foram exercitados via TCP local. Não houve teste com Oracle real, Redis via TLS ou Windows. O [hub de eventos](realtime.md) permanece local ao processo.
+O ambiente não tinha daemon Docker. A validação do Compose não incluiu a construção ou execução das imagens, nem o socket Unix compartilhado do PostgreSQL. O script de inicialização e o acesso com a conta da aplicação foram exercitados via TCP local. Não houve teste com Oracle real, Redis via TLS ou Windows. Na v0.6 o [hub de eventos](realtime.md) funcionava apenas no processo local.
 
 Para repetir, consulte os comandos de [Compose](docker.md), [RabbitMQ](jobs.md), [limite distribuído](rate-limit.md), [Redis](redis.md), [API gerada](testes-api.md) e as seções de verificação local e integração ao final desta página.
 

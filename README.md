@@ -1,8 +1,33 @@
-# Arara 0.6.0
+# Arara 0.7.0
 
 O Arara é um microframework Rust com rotas inspiradas no Sinatra. A CLI cria uma aplicação para PostgreSQL ou Oracle e gera uma API por recurso, com DTOs validados, documentação interativa e permissões do Keycloak. O Redis é opcional. O [Arara ORM 0.4.1](crates/arara-orm) continua independente do framework.
 
-## Novidades da v0.6
+## Novidades da v0.7
+
+| Recurso | Como usar |
+| --- | --- |
+| [Macros](docs/macros.md) | Marque o `impl` com `#[controller("/api")]`, as rotas com `#[get]` ou `#[post]` e os serviços com `#[inject]` |
+| [Service Discovery e Circuit Breaker](docs/discovery.md) | Descubra instâncias estáticas ou registradas com TTL no Redis. Alterne destinos e interrompa chamadas após falhas consecutivas |
+| [Prometheus, Grafana e OpenTelemetry](docs/observability.md) | Colete métricas HTTP com Bearer, use o dashboard com oito painéis e exporte traces OTLP/HTTP com contexto W3C |
+| [Event Bus distribuído](docs/events.md) | Distribua eventos tipados e notificações do CRUD entre réplicas por Redis Pub/Sub, tenant e tópico |
+| [Cron](docs/cron.md) | Agende tarefas em UTC com cinco ou seis campos e coordene a reserva de cada horário pelo Redis |
+| [Arara Admin](docs/admin.md) | Monitore rotas, circuitos e eventos e controle tarefas com permissões do Keycloak |
+
+### Experimentar o Arara Admin
+
+Na raiz do repositório, rode o catálogo local e abra [o painel](http://127.0.0.1:3107/admin). Cole a chave temporária exibida no seu terminal. Esse exemplo não exige banco, Keycloak ou Redis.
+
+```sh
+export ARARA_ADMIN_TOKEN="$(openssl rand -hex 32)"
+printf '%s\n' "$ARARA_ADMIN_TOKEN"
+cargo run --locked --no-default-features --features admin --example admin
+```
+
+![Arara Admin com tráfego HTTP, serviços, tarefas e eventos de uma execução de teste](docs/admin.png)
+
+Nas APIs geradas, `ARARA_ADMIN=1` ativa `/admin` com os papéis de cliente `arara:admin:read` e `arara:admin:write`. O painel, o endpoint `/metrics`, o exportador OTLP e as integrações distribuídas são configuráveis separadamente. Consulte a [validação da versão](docs/validacao.md) e o [guia de atualização](docs/cli.md).
+
+## Recursos da v0.6
 
 | Recurso | Como usar |
 | --- | --- |
@@ -37,7 +62,7 @@ arara generate crud produto nome:string:min=2:max=120 preco:i64:min=0 ativo:bool
 cargo check
 ```
 
-Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v0.6.0` do repositório privado.
+Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v0.7.0` do repositório privado.
 
 Exporte as [variáveis de conexão](docs/bancos.md) indicadas em `.env.example`. O aplicativo lê o ambiente do processo. Para PostgreSQL, informe `ARARA_POSTGRES_URL`. Em um banco de desenvolvimento exclusivo, revise o SQL antes de aplicar as mudanças.
 
@@ -91,7 +116,7 @@ Use uma conta com acesso ao [repositório privado](https://github.com/maquineh/a
 
 ```toml
 [dependencies]
-arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.6.0", default-features = false, features = ["postgres"] }
+arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.7.0", default-features = false, features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -99,7 +124,7 @@ Para uma aplicação web que usa `arara::orm`, a dependência do framework já i
 
 ```toml
 [dependencies]
-arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.6.0", default-features = false, features = ["orm", "oracle"] }
+arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.7.0", default-features = false, features = ["orm", "oracle"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -162,7 +187,7 @@ Para integrar em outra aplicação, use `App::new().orm(db)` e receba `Extension
 
 ## Uso independente
 
-Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.6.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
+Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.7.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
 
 As [migrations da biblioteca](migrations) demonstram o cadastro de livros. A API de estoque possui histórico e migrations próprios. O banco de identidades usa os arquivos de [sql](sql).
 
@@ -207,7 +232,7 @@ Para consumir de outra aplicação Rust, coloque os dois projetos lado a lado. U
 
 ```toml
 [dependencies]
-arara = { path = "../arara-v0.6.0", features = ["orm", "postgres"] }
+arara = { path = "../arara-v0.7.0", features = ["orm", "postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
 ```

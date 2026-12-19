@@ -146,11 +146,19 @@ impl Context {
         {
             tracing::warn!("gravação confirmada, invalidação Redis pendente");
         }
-        self.hub.publish(
-            self.tenant.id(),
-            self.topic,
-            json!({"resource":self.topic,"event":event}),
-        );
+        let payload = json!({"resource":self.topic,"event":event});
+        if let Some(bus) = &self.bus {
+            // O barramento já notifica o hub local, mesmo se o Redis falhar.
+            if bus
+                .publish(self.tenant.id(), self.topic, payload)
+                .await
+                .is_err()
+            {
+                tracing::warn!("gravação confirmada, evento sem confirmação distribuída");
+            }
+        } else {
+            self.hub.publish(self.tenant.id(), self.topic, payload);
+        }
     }
 }
 

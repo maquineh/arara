@@ -5,6 +5,8 @@
 use crate::{
     App, Router,
     cache::RedisCache,
+    cron::Scheduler,
+    events::EventBus,
     keycloak::Keycloak,
     openapi::{self, Resource},
     orm::{self, Database, Model, automigrate::Plan},
@@ -20,6 +22,7 @@ use crate::{
 };
 use std::sync::Arc;
 mod access;
+mod operations;
 mod routes;
 mod service;
 use access::Runtime;
@@ -77,12 +80,15 @@ impl Options {
     }
 }
 
+type Configure = Box<dyn FnOnce(&Scheduler) -> Result<()> + Send>;
+
 /// Registro de recursos da aplicação. O título também separa as chaves de cache.
 #[must_use]
 pub struct Application {
     title: String,
     resources: Vec<Registration>,
     base: App,
+    tasks: Vec<Configure>,
 }
 
 impl Application {
@@ -91,6 +97,7 @@ impl Application {
             title: title.into(),
             resources: vec![],
             base: App::new(),
+            tasks: vec![],
         }
     }
 
@@ -99,6 +106,15 @@ impl Application {
     /// aplicam somente aos endpoints que o Arara registra em `resource`.
     pub fn with_app(mut self, app: App) -> Self {
         self.base = app;
+        self
+    }
+
+    /// Configura o agendador apenas em `serve`. Não cria tarefas em `plan` ou `migrate`.
+    pub fn schedule(
+        mut self,
+        configure: impl FnOnce(&Scheduler) -> Result<()> + Send + 'static,
+    ) -> Self {
+        self.tasks.push(Box::new(configure));
         self
     }
 
@@ -125,7 +141,7 @@ impl Application {
         cache: Option<RedisCache>,
         options: Options,
     ) -> App {
-        self.assemble(db, Some(auth), cache, options)
+        self.assemble(db, Some(auth), cache, options, None)
     }
 
     fn assemble(
@@ -134,6 +150,7 @@ impl Application {
         auth: Option<Keycloak>,
         cache: Option<RedisCache>,
         options: Options,
+        bus: Option<EventBus>,
     ) -> App {
         let mut app = self.base.service(options.hub.clone());
         if !options.tenants.enabled() {
@@ -147,6 +164,7 @@ impl Application {
             cache,
             tenants: options.tenants,
             limiter: options.limiter,
+            bus,
             hub: options.hub,
             tickets: Default::default(),
         });
@@ -218,17 +236,7 @@ impl Application {
         } else {
             Some(Keycloak::from_env()?)
         };
-        let cache = RedisCache::from_env().await?;
-        let options = Options {
-            tenants,
-            limiter: RateLimiter::from_env()?,
-            hub: EventHub::from_env()?,
-        };
-        let app = self.assemble(db, auth, cache, options);
-        let listener = tokio::net::TcpListener::bind(bind).await?;
-        println!("Swagger UI em http://{}/docs", listener.local_addr()?);
-        axum::serve(listener, app.into_router()).await?;
-        Ok(())
+        self.serve(db, auth, tenants, bind).await
     }
 }
 

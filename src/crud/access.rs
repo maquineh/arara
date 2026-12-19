@@ -34,6 +34,7 @@ pub(super) struct Runtime {
     pub tenants: Tenants,
     pub limiter: Option<RateLimiter>,
     pub hub: EventHub,
+    pub bus: Option<crate::events::EventBus>,
     pub title: String,
     pub tickets: Tickets,
 }
@@ -46,6 +47,7 @@ pub(super) struct Context {
     pub topic: &'static str,
     pub tenant: Tenant,
     pub hub: EventHub,
+    pub bus: Option<crate::events::EventBus>,
 }
 
 #[derive(Clone)]
@@ -228,6 +230,7 @@ impl Runtime {
                     topic,
                     tenant: grant.tenant,
                     hub: self.hub.clone(),
+                    bus: self.bus.clone(),
                 });
             }
         }

@@ -76,7 +76,7 @@ No serviço, chame `hub.publish(tenant_autorizado, "pedidos", json!({"event":"up
 - Cada par de tenant e tópico mantém até 64 eventos, compartilhados pelos assinantes locais. Publique mensagens curtas. O hub libera a sala quando o último assinante sai.
 - Quando um assinante acumula atraso acima da capacidade, o SSE envia `reset` e encerra. O WebSocket fecha com código 1013. O envio de texto ou binário pelo cliente ao canal de leitura fecha o WebSocket com código 1008.
 - O SSE envia comentários de manutenção durante a inatividade. O WebSocket envia ping a cada 20 segundos. Configure o proxy para aceitar upgrades, desativar buffering de SSE e manter conexões ociosas por mais de 20 segundos.
-- O hub e os tickets residem na memória de cada processo. Com várias réplicas, direcione a emissão e o consumo do ticket à mesma réplica e distribua as notificações a todos os processos que tenham assinantes. Uma fila com consumidores concorrentes entrega cada job a um único consumidor. Para difusão, use uma fila por réplica ligada a um exchange de fanout ou outra ponte de publicação.
+- O hub e os tickets residem na memória de cada processo. Com várias réplicas, direcione a emissão e o consumo do ticket à mesma réplica. A partir da v0.7, configure o [Event Bus distribuído](events.md) para transmitir notificações entre os hubs via Redis Pub/Sub. Sem `ARARA_EVENT_BUS_URL`, as notificações ficam no processo de origem.
 - Não há replay persistente. A aplicação deve consultar o estado atual ao conectar, reconectar ou detectar atraso.
 
 ## Verificar

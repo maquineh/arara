@@ -66,7 +66,7 @@ Adapte a tarefa em `examples/jobs.rs` antes de usá-la em produção.
 
 Use Docker com BuildKit e Compose v2.17 ou posterior. O build usa uma cópia
 local do framework, inclusive quando o manifesto aponta para uma tag Git.
-Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.6.
+Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.7.
 O padrão é `../arara`. Use um realm do Keycloak acessível por HTTPS dentro
 dos contêineres. O modo sem autenticação fica desativado no Compose.
 
@@ -92,3 +92,24 @@ cache e ao limite padrão de 60 requisições por minuto. O perfil `jobs` ativa
 RabbitMQ e o worker. Use `docker compose --profile jobs down` para parar os
 serviços preservando os volumes. Mantenha as credenciais usadas na criação
 dos volumes. Alterar somente o `.env` não faz rotação de senhas.
+
+## Operação na v0.7
+
+Acesse `/admin` com `ARARA_ADMIN=1` e um access token do cliente configurado.
+O papel de cliente `arara:admin:read` libera a consulta. O papel
+`arara:admin:write` também permite pausar e retomar tarefas da instância.
+O modo local sem autenticação é incompatível com o painel. Para exercitar
+o Cron, use `ARARA_DB_CHECK_CRON='*/5 * * * *'`. A cada cinco minutos em
+UTC, o servidor abre e desfaz uma transação vazia.
+
+Configure `ARARA_METRICS_TOKEN` com um segredo aleatório exclusivo para
+habilitar `/metrics`. Use `ARARA_OTLP_ENDPOINT` com o caminho `/v1/traces`
+para exportar spans. Para a distribuição do CRUD via Redis Pub/Sub, defina
+`ARARA_EVENT_BUS_URL` e um `ARARA_EVENT_BUS_PREFIX` exclusivo por ambiente
+e aplicação. Os tickets WebSocket e SSE continuam locais à réplica.
+
+Os exemplos `macros`, `cron`, `discovery`, `events` e `admin` ficam na pasta
+`examples`. Para iniciar o catálogo isolado, configure `ARARA_ADMIN_TOKEN`
+com um segredo temporário de 32 bytes em hexadecimal, execute
+`cargo run --example admin` e abra http://127.0.0.1:3107/admin. A API
+gerada aceita apenas Keycloak para o painel em `/admin`.

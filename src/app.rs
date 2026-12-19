@@ -33,6 +33,8 @@ type Filter = Box<dyn FnOnce(Router) -> Router + Send>;
 /// registradas depois deles, e são montados ao chamar `into_router` ou `run`.
 #[must_use]
 pub struct App {
+    #[cfg(feature = "observability")]
+    pub(crate) observability: Option<crate::observability::Observability>,
     router: Router,
     filters: Vec<Filter>,
     origins: Vec<HeaderValue>,
@@ -43,6 +45,8 @@ pub struct App {
 impl Default for App {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "observability")]
+            observability: None,
             router: Router::new(),
             filters: Vec::new(),
             origins: Vec::new(),
@@ -236,6 +240,10 @@ impl App {
                         header::RETRY_AFTER,
                     ]),
             );
+        }
+        #[cfg(feature = "observability")]
+        if let Some(obs) = self.observability {
+            router = obs.layer(router);
         }
         router.layer(from_fn(envelope))
     }

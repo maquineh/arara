@@ -26,6 +26,8 @@ with socket.socket() as port_selector:
 app = "loja"
 roles = ["produtos:read", "produtos:write", "produtos:delete", "tenant:acme", "tenant:bravo"]
 grants = {"reader": ["produtos:read", "tenant:acme"], "writer": roles, "no_role": [], "wrong_aud": []}
+roles = [*roles, "arara:admin:read", "arara:admin:write"]
+grants.update(observer=["arara:admin:read"], operator=["arara:admin:write"])
 clients = [{"clientId": app, "enabled": True, "bearerOnly": True, "protocol": "openid-connect"}]
 users = []
 realm = {
@@ -89,9 +91,9 @@ def exercise(server):
         })["access_token"]
     for var in ("ARARA_TENANTS", "ARARA_RATE_LIMIT", "ARARA_RATE_WINDOW_SECONDS", "ARARA_STREAM_ORIGIN"):
         env.pop(var, None)
-    scripts = ["cli_e2e.py"]
+    scripts = ["cli_e2e.py", "admin_e2e.py"]
     if os.getenv("ARARA_TENANT_E2E") == "1":
-        scripts += ["tenant_e2e.py", "streams_e2e.py"]
+        scripts += ["tenant_e2e.py", "streams_e2e.py", "distributed_e2e.py"]
     for name in scripts:
         script = Path(__file__).with_name(name)
         subprocess.run([sys.executable, script, sys.argv[1]], env=env, check=True)

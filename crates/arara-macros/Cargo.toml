@@ -1,0 +1,16 @@
+[package]
+name = "arara-macros"
+version = "0.7.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "Controllers, rotas e injeção de dependências para Arara"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"
+proc-macro-crate = "3"

@@ -54,7 +54,7 @@ Ativar tenants em um banco com dados em `public` não transfere registros para o
 
 ## Construção com contexto local ou Git
 
-O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v0.6.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
+O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v0.7.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
 
 Para construir fora do Compose, execute na pasta do aplicativo com `ARARA_CONTEXT` preenchida.
 

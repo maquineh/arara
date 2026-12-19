@@ -21,11 +21,11 @@ A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco 
 | --- | --- |
 | Caminho absoluto da cópia que instalou a CLI | `arara new loja` |
 | Caminho de outra cópia local | `arara new loja --arara-path ../arara` |
-| Git com tag `v0.6.0` | `arara new loja --git` |
+| Git com tag `v0.7.0` | `arara new loja --git` |
 
 Se a cópia de instalação já não existir, a CLI usa a dependência Git. Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
 
-A v0.6 também cria `Dockerfile`, `compose.yaml`, `.dockerignore` e os exemplos de [controllers](controllers.md) e [jobs](jobs.md). O guia de [Docker](docker.md) descreve o contexto adicional usado para compilar o projeto no contêiner. O perfil `jobs` inclui RabbitMQ e worker.
+A CLI também cria `Dockerfile`, `compose.yaml`, `.dockerignore` e os exemplos de [controllers](controllers.md) e [jobs](jobs.md). O guia de [Docker](docker.md) descreve o contexto adicional usado para compilar o projeto no contêiner. O perfil `jobs` inclui RabbitMQ e worker.
 
 ## Configurar o banco e testar localmente
 
@@ -98,3 +98,22 @@ http.run("127.0.0.1:3000").await?;
 ```
 
 Para manter os três comandos e injetar serviços no mesmo servidor, veja [Application::with_app](controllers.md). O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.
+
+## Atualizar para 0.7
+
+Atualize a dependência do projeto para `v0.7.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
+
+A feature `crud` inclui o suporte administrativo. O método `Application::run` configura os serviços no comando `serve`. A coleta HTTP local começa automaticamente e os destinos externos dependem do ambiente. O método `into_app_with` continua disponível para aplicações que preferem montar seu próprio ciclo de vida. As macros não exigem features. Os módulos independentes são `cron`, `events`, `discovery`, `observability` e `admin`.
+
+| Variável ou método | Comportamento |
+| --- | --- |
+| `ARARA_ADMIN=1` | Ativa o [painel](admin.md) com Keycloak. Reserve o prefixo `/admin` |
+| `ARARA_METRICS_TOKEN` e `ARARA_OTLP_ENDPOINT` | Ativam as [saídas](observability.md) de métricas em `/metrics` e traces separadamente |
+| `ARARA_SERVICES` ou `ARARA_DISCOVERY_URL` | Registra `Inject<Discovery>`. Para anunciar esta API, defina também `ARARA_SERVICE_NAME` e `ARARA_SERVICE_URL` com o registro Redis |
+| `ARARA_EVENT_BUS_URL` | Registra `Inject<EventBus>` e publica as alterações do CRUD após a gravação. Use um prefixo por aplicação e ambiente |
+| `Application::schedule` | Registra tarefas em `serve`. O template 0.7 usa `ARARA_DB_CHECK_CRON` para uma verificação opcional do banco |
+| `ARARA_CRON_REDIS_URL` e `ARARA_CRON_PREFIX` | Coordenam uma reserva por ocorrência da tarefa entre instâncias |
+
+Em `serve`, os handlers também podem receber `Inject<Scheduler>` e `Inject<Observability>`. O encerramento por SIGINT ou SIGTERM dá até três segundos para drenar conexões, remove o anúncio do serviço, encerra as tarefas e a ponte de eventos e solicita a exportação dos spans pendentes. Clientes de streams devem se reconectar.
+
+Projetos novos incluem os exemplos `macros`, `discovery`, `events`, `cron` e `admin`. Execute-os com `cargo run --example NOME`. Veja as configurações nos guias de cada recurso.

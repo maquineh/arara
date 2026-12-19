@@ -1,6 +1,6 @@
 # Teste de ponta a ponta da CLI
 
-Este roteiro usa um aplicativo gerado, um banco de teste vazio, Redis e um processo local do Keycloak. As credenciais das quatro contas de serviço são aleatórias. O teste inicia o emissor em loopback, importa um realm descartável, obtém access tokens via `client_credentials` e encerra o servidor ao terminar.
+Este roteiro usa um aplicativo gerado, um banco de teste vazio, Redis e um processo local do Keycloak. As credenciais das seis contas de serviço são aleatórias. O teste inicia o emissor em loopback, importa um realm descartável, obtém access tokens via `client_credentials` e encerra o servidor ao terminar.
 
 ## Preparar
 
@@ -45,7 +45,7 @@ A variante Oracle pode ser gerada com `--db oracle`. O executável compilou no m
 
 ## Duas réplicas, dois tenants e quatro conexões de eventos
 
-Para incluir os testes da v0.6, use a aplicação PostgreSQL compilada acima. Comece com outro banco descartável vazio. Instale `aiohttp` 3.x em um ambiente Python isolado e crie dois schemas vazios com o usuário de testes como proprietário.
+Para incluir os testes de isolamento e distribuição, use a aplicação PostgreSQL compilada acima. Comece com outro banco descartável vazio. Instale `aiohttp` 3.x em um ambiente Python isolado e crie dois schemas vazios com o usuário de testes como proprietário.
 
 ```sql
 CREATE SCHEMA loja_a;
@@ -59,3 +59,7 @@ ARARA_CLI_E2E=1 ARARA_TENANT_E2E=1 python3 tests/keycloak_e2e.py "$work/target/d
 ```
 
 A execução inclui o contrato original, o [teste com dois processos](../tests/tenant_e2e.py) e o [teste dos canais protegidos](../tests/streams_e2e.py). O leitor só tem acesso ao tenant `acme`. O editor tem acesso a `acme` e `bravo`. O teste compara cache e registros com IDs idênticos, tenta trocar o tenant sem permissão e esgota uma cota usando duas réplicas. Na etapa de eventos, usa duas conexões por protocolo, uma com Bearer e outra com ticket, e verifica que nenhuma delas recebe uma alteração feita pelo mesmo usuário em outro tenant.
+
+O [teste do Admin](../tests/admin_e2e.py) também verifica se o modo sem autenticação impede a inicialização do painel, se os tokens de leitura e operação obedecem aos papéis de cliente e se o segredo de coleta de métricas fica separado do acesso administrativo. O agendador abre uma transação de teste e executa rollback.
+
+O [teste distribuído](../tests/distributed_e2e.py) usa o Redis configurado e duas réplicas da API gerada. Ele cria, atualiza e exclui produtos alternando o processo de origem. Quatro conexões SSE conferem dez entregas, sem duplicação nem cruzamento de tenants.

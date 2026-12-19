@@ -1,17 +1,22 @@
 [workspace]
-members = ["crates/arara-db", "crates/arara-orm", "crates/arara-orm-derive", "crates/arara-cli"]
+members = ["crates/arara-db", "crates/arara-orm", "crates/arara-orm-derive", "crates/arara-cli", "crates/arara-macros"]
 resolver = "3"
 
 [package]
 name = "arara"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
 
 [features]
-crud = ["orm", "swagger", "keycloak", "redis", "realtime"]
+crud = ["orm", "swagger", "keycloak", "redis", "realtime", "admin"]
+admin = ["discovery", "events", "cron", "keycloak", "observability"]
+discovery = ["dep:reqwest", "redis"]
+events = ["redis", "realtime"]
+cron = ["dep:chrono", "dep:croner", "dep:futures-util"]
+observability = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:reqwest", "dep:subtle", "dep:sha2"]
 realtime = ["axum/ws", "dep:futures-util", "dep:async-stream"]
 jobs = ["dep:lapin", "dep:tokio-executor-trait", "dep:async-reactor-trait", "dep:futures-util"]
 swagger = ["dep:flate2"]
@@ -29,6 +34,11 @@ oracle = ["dep:arara-db", "arara-db/oracle", "arara-orm?/oracle"]
 orm = ["dep:arara-orm"]
 
 [dependencies]
+arara-macros = { path = "crates/arara-macros" }
+croner = { version = "3", optional = true }
+opentelemetry = { version = "0.31", default-features = false, features = ["trace"], optional = true }
+opentelemetry_sdk = { version = "0.31", default-features = false, features = ["trace"], optional = true }
+opentelemetry-otlp = { version = "0.31", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client", "reqwest-rustls"], optional = true }
 axum = "0.8"
 tokio = { version = "1", features = ["net", "time", "rt-multi-thread", "macros", "sync", "signal"] }
 tower = { version = "0.5", features = ["util"] }
@@ -99,3 +109,23 @@ required-features = ["jobs"]
 [[example]]
 name = "realtime"
 required-features = ["realtime"]
+
+[[example]]
+name = "admin"
+required-features = ["admin"]
+
+[[example]]
+name = "discovery"
+required-features = ["discovery"]
+
+[[example]]
+name = "events"
+required-features = ["events"]
+
+[[example]]
+name = "cron"
+required-features = ["cron"]
+
+[[example]]
+name = "observability"
+required-features = ["observability"]

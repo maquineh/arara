@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arara Admin</title>
+<link rel="icon" href="/admin/logo.svg">
+<link rel="stylesheet" href="/admin/app.css">
+<script defer src="/admin/app.js"></script>
+</head>
+<body>
+<section id="login">
+  <div class="access">
+    <div class="brand"><img src="/admin/logo.svg" alt="">Arara <small>Admin</small></div>
+    <form id="signin" autocomplete="off">
+      <h1>Acesso ao painel</h1>
+      <p>Use o token de acesso da aplicação para consultar esta instância.</p>
+      <label for="secret">Token de acesso</label>
+      <input id="secret" type="password" placeholder="Cole o token sem o prefixo Bearer" required maxlength="32768" autocomplete="off" spellcheck="false">
+      <p id="error" role="alert"></p>
+      <button type="submit">Entrar no painel <i data-icon="right"></i></button>
+      <small><i data-icon="lock"></i> O token fica só na memória desta página.</small>
+    </form>
+  </div>
+</section>
+<div id="shell" hidden>
+  <aside>
+    <div class="brand"><img src="/admin/logo.svg" alt="">Arara <small>Admin</small></div>
+    <div class="label">Monitoramento</div>
+    <nav aria-label="Painéis">
+      <a href="#geral" data-view="geral"><i data-icon="grid"></i>Visão geral</a>
+      <a href="#http" data-view="http"><i data-icon="pulse"></i>Tráfego HTTP</a>
+      <a href="#servicos" data-view="servicos"><i data-icon="nodes"></i>Serviços</a>
+      <a href="#cron" data-view="cron"><i data-icon="clock"></i>Agendamentos</a>
+      <a href="#eventos" data-view="eventos"><i data-icon="waves"></i>Eventos</a>
+    </nav>
+    <div class="side-bottom">
+      <div class="version"><i data-icon="box"></i><span>Arara Framework<small id="version"></small></span></div>
+      <button id="logout"><i data-icon="exit"></i>Sair do painel</button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <div class="scope"><i data-icon="layers"></i><span>Aplicação</span><i data-icon="right"></i><b id="service"></b></div>
+      <div class="status"><span id="connection" class="badge"></span><span id="uptime"></span></div>
+    </header>
+    <div class="content">
+      <div class="heading">
+        <div><h1 id="heading"></h1><p id="subtitle"></p></div>
+        <div class="controls">
+          <button id="auto"></button>
+          <button id="refresh" aria-label="Atualizar agora" title="Atualizar agora"><i data-icon="refresh"></i></button>
+        </div>
+      </div>
+      <p id="notice" role="status" hidden></p>
+      <section id="kpis" data-in="geral http" aria-label="Indicadores HTTP"></section>
+      <div class="panels">
+        <section id="traffic" class="card" data-in="geral http">
+          <div class="caption"><h2>Requisições por segundo</h2><span class="quiet">Últimos 60 s</span></div>
+          <div id="chart"></div>
+        </section>
+        <section id="services" class="card" data-in="geral servicos">
+          <div class="caption"><h2>Serviços</h2><a href="#servicos">Ver todos <i data-icon="right"></i></a></div>
+          <div id="serviceList"></div>
+        </section>
+        <section id="routes" class="card" data-in="geral http">
+          <div class="caption"><h2>Rotas mais acessadas</h2><a href="#http">Ver todas <i data-icon="right"></i></a></div>
+          <div class="scroll"><table><thead><tr><th>Rota</th><th>Requisições</th><th>Média</th><th>Erros</th></tr></thead><tbody id="routeList"></tbody></table></div>
+        </section>
+        <section id="cron" class="card" data-in="geral cron">
+          <div class="caption"><h2>Agendamentos</h2><a href="#cron">Ver todos <i data-icon="right"></i></a></div>
+          <div id="jobList"></div>
+        </section>
+        <section id="bus" class="card" data-in="geral eventos">
+          <div class="caption"><h2>Event Bus</h2><span id="busState"></span></div>
+          <div id="eventList"></div>
+        </section>
+      </div>
+      <footer><span id="mode"></span><span id="stamp"></span></footer>
+      <button id="mobileExit">Sair do painel</button>
+    </div>
+  </main>
+</div>
+</body>
+</html>

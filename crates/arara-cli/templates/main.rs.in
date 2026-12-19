@@ -2,11 +2,29 @@
 
 mod api;
 
-use arara::{crud::Application, db::@PROVIDER@, orm::Database};
+use arara::{cron::JobError, crud::Application, db::@PROVIDER@, orm::Database};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::from_@DB@(@PROVIDER@::from_env().await?);
     let app = api::register(Application::new("@APP@"));
-    app.run(db).await
+    let pool = db.clone();
+    app.schedule(move |scheduler| {
+        if let Some(expr) = std::env::var_os("ARARA_DB_CHECK_CRON") {
+            scheduler.add(
+                "verificar-banco",
+                &expr.into_string().map_err(|_| "cron inválido")?,
+                move || {
+                    let db = pool.clone();
+                    async move {
+                        let tx = db.begin().await.map_err(|_| JobError)?;
+                        tx.rollback().await.map_err(|_| JobError)
+                    }
+                },
+            )?;
+        }
+        Ok(())
+    })
+    .run(db)
+    .await
 }

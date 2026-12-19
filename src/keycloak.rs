@@ -297,7 +297,7 @@ impl Keycloak {
 
 type GuardFuture = Pin<Box<dyn Future<Output = Result<Request, Response>> + Send>>;
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let (scheme, rest) = values.next()?.to_str().ok()?.split_once(' ')?;
     let token = rest.trim_start_matches(' ');
