@@ -1,6 +1,8 @@
-# Observabilidade HTTP
+# HTTP observability
 
-Ative a feature `observability`. Cada instância de `Observability` mantém seus próprios contadores. Clones compartilham o estado entre o servidor, o Arara Admin e a rotina de encerramento. A aplicação pode usar o coletor local de métricas sem iniciar nenhum serviço externo.
+**English** · [Português (Brasil)](pt-BR/observability.md) · [All guides](README.md)
+
+Enable the `observability` feature. Each `Observability` instance maintains its own counters. Clones share state across the server, Arara Admin, and the shutdown routine. The application can collect local metrics without starting any external services.
 
 ```rust
 use arara::{App, observability::Observability};
@@ -20,23 +22,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-O nome do serviço aceita até 128 caracteres ASCII entre letras, números, ponto, hífen e sublinhado. Use `Observability::new(servico, token, endpoint)` para fornecer as opções diretamente. Passe `None` para desativar cada saída.
+The service name accepts up to 128 ASCII letters, digits, periods, hyphens, and underscores. Use `Observability::new(servico, token, endpoint)` to supply options directly. Pass `None` for any output you want to disable.
 
-| Variável | Quando definida | Quando ausente |
+| Variable | When set | When unset |
 | --- | --- | --- |
-| `ARARA_METRICS_TOKEN` | Reserva `GET /metrics` com autenticação Bearer. Use de 24 a 256 letras ou números ASCII, `-` ou `_`. | A biblioteca não registra essa rota. |
-| `ARARA_OTLP_ENDPOINT` | URL completa de traces OTLP/HTTP Protobuf, incluindo `/v1/traces`. Aceita HTTPS ou HTTP em loopback, sem credenciais, query ou fragmento. | A biblioteca não inicia o exportador. |
-| `ARARA_GRAFANA_PASSWORD` | Senha inicial de `admin` no Compose, usada na primeira criação do volume. | Precisa ser definida para subir o Compose. |
+| `ARARA_METRICS_TOKEN` | Reserves `GET /metrics` with Bearer authentication. Use 24 to 256 characters drawn from ASCII letters, digits, `-`, and `_`. | The library skips route registration. |
+| `ARARA_OTLP_ENDPOINT` | Full OTLP/HTTP Protobuf trace URL, including `/v1/traces`. Accepts HTTPS or loopback HTTP, without credentials, a query string, or a fragment. | The exporter remains disabled. |
+| `ARARA_GRAFANA_PASSWORD` | Initial `admin` password for the Compose deployment, used when the volume is first created. | Compose requires this variable to start. |
 
-O endpoint de métricas usa uma credencial própria e fica fora dos filtros de negócio. Não registre outra rota no mesmo caminho. A falta de credencial ou um token incorreto resulta em `401`. Mantenha essa rota em rede administrativa e use TLS ao transportar o token fora da máquina de desenvolvimento.
+The metrics endpoint uses a dedicated credential and bypasses application filters. Do not register another route at the same path. A missing or incorrect token returns `401`. Keep the route on a management network and use TLS when sending the token beyond the development machine.
 
-## Executar o exemplo
+## Run the example
 
-Na raiz do repositório, use Bash em um ambiente de desenvolvimento isolado com Docker Compose que aceite segredos vindos do ambiente. O exemplo abre a porta 3000 nas interfaces locais para que o Prometheus no contêiner possa acessar `host.docker.internal:3000`. Restrinja a porta à rede do Docker ou defina `ARARA_BIND` com o endereço da ponte que o contêiner alcança.
+From the repository root, use Bash in an isolated development environment with a version of Docker Compose that supports secrets from environment variables. The example opens port 3000 on local interfaces so the Prometheus container can reach `host.docker.internal:3000`. Restrict the port to the Docker network or set `ARARA_BIND` to a bridge address accessible from the container.
 
 ```sh
 export ARARA_METRICS_TOKEN="$(openssl rand -hex 32)"
-read -rsp 'Escolha a senha de admin do Grafana ' ARARA_GRAFANA_PASSWORD
+read -rsp 'Choose a Grafana admin password ' ARARA_GRAFANA_PASSWORD
 echo
 export ARARA_GRAFANA_PASSWORD
 export ARARA_OTLP_ENDPOINT=http://127.0.0.1:4318/v1/traces
@@ -44,7 +46,7 @@ docker compose -f telemetry/compose.yaml up -d
 ARARA_BIND=0.0.0.0:3000 cargo run --no-default-features --features observability --example observability
 ```
 
-Em outro terminal, gere tráfego durante algumas coletas de cinco segundos.
+In another terminal, generate traffic for several five-second scrape intervals.
 
 ```sh
 for i in $(seq 1 30); do
@@ -55,28 +57,28 @@ done
 docker compose -f telemetry/compose.yaml logs collector
 ```
 
-Confira o alvo `arara` na [página do Prometheus](http://127.0.0.1:9090/targets). Entre no [painel Arara · HTTP](http://127.0.0.1:3001/d/arara-http) com `admin` e a senha escolhida no primeiro terminal. O painel exibe tráfego, proporção de erros, p95, requisições em andamento, séries por rota e saúde da coleta. As taxas precisam de pelo menos duas coletas com a mesma série. Um período sem requisições não tem p95 nem proporção de erros.
+Check the `arara` target on the [Prometheus targets page](http://127.0.0.1:9090/targets). Sign in to the [Arara · HTTP dashboard](http://127.0.0.1:3001/d/arara-http) with `admin` and the password you chose in the first terminal. The dashboard shows traffic, error ratio, p95 latency, in-flight requests, per-route time series, and scrape health. Rates require at least two scrapes of the same series. An interval with no requests has no p95 or error ratio.
 
-O Collector registra o recebimento de lotes no log. Para reter e consultar traces em produção, configure um exportador para seu backend em `telemetry/otel-collector.yaml`. O painel do Grafana provisionado consulta o Prometheus. Encerre a aplicação com Ctrl+C e rode `docker compose -f telemetry/compose.yaml down` no primeiro terminal. Os volumes do Grafana e Prometheus persistem.
+The Collector logs incoming batches. To retain and query traces in production, configure an exporter for your backend in `telemetry/otel-collector.yaml`. The provisioned Grafana dashboard queries Prometheus. Stop the application with Ctrl+C and run `docker compose -f telemetry/compose.yaml down` in the first terminal. The Grafana and Prometheus volumes persist.
 
-![Oito painéis do Grafana com dados do exemplo em teste local](grafana.png)
+![Eight Grafana panels showing local test data from the example](grafana.png)
 
-## Métricas e limites
+## Metrics and limits
 
-| Série Prometheus | Medição |
+| Prometheus series | Measurement |
 | --- | --- |
-| `arara_http_requests_total` | Respostas produzidas, incluindo 4xx e 5xx. |
-| `arara_http_errors_total` | Respostas com status 5xx. |
-| `arara_http_request_duration_seconds` | Histograma até produzir os cabeçalhos, inclusive nos timeouts. Um stream não mantém a medição aberta até o último byte. |
-| `arara_http_in_flight` | Requisições ainda aguardando resposta. Cancelamentos liberam esse contador. |
+| `arara_http_requests_total` | Responses produced, including 4xx and 5xx. |
+| `arara_http_errors_total` | Responses with a 5xx status code. |
+| `arara_http_request_duration_seconds` | Histogram of time until response headers are ready, including timeouts. For streams, measurement ends before the last byte is sent. |
+| `arara_http_in_flight` | Requests still awaiting a response. Cancellation decrements the counter. |
 
-A dimensão `service` identifica a aplicação. Contadores e histogramas usam também `method` e `route`. A biblioteca usa os padrões registrados, como `/hello/{name}`, e agrupa caminhos desconhecidos em `<fallback>`. Um método desconhecido vira `_OTHER`. Padrões acima de 256 bytes viram `<long>`. Após 255 combinações, as novas entram em `<overflow>`. O coletor ignora os padrões `/metrics`, `/admin` e `/admin/*` para excluir as consultas periódicas. URI bruta, query, corpo, credenciais e identidade do tenant ficam fora das dimensões e dos atributos de spans.
+The `service` label identifies the application. Counters and histograms also use `method` and `route`. The library uses registered patterns such as `/hello/{name}` and groups unknown paths under `<fallback>`. Unknown methods become `_OTHER`. Patterns longer than 256 bytes become `<long>`. After 255 combinations, new ones go into `<overflow>`. The collector skips `/metrics`, `/admin`, and `/admin/*` to exclude periodic polling. Labels and span attributes omit raw URIs, query strings, bodies, credentials, and tenant identities.
 
-`obs.snapshot()` retorna totais locais desde a inicialização, média de latência em milissegundos, estatísticas por rota e `history`. O histórico contém até 60 contagens de respostas por segundo, em ordem cronológica. O último segundo ainda está em andamento. Os dados reiniciam com o processo. Para agregar réplicas, use Prometheus.
+`obs.snapshot()` returns local totals since startup, mean latency in milliseconds, per-route statistics, and `history`. The history holds up to 60 per-second response counts in chronological order. The last second is still in progress. Data resets when the process restarts. Use Prometheus to aggregate across replicas.
 
-## Contexto distribuído
+## Distributed context
 
-O exportador cria um span de servidor por requisição amostrada e usa `traceparent` W3C. O contexto acompanha o futuro do handler entre pontos de suspensão. Quando as features `discovery` e `observability` estão ativas, `Discovery::get` propaga o contexto automaticamente. Para um cliente próprio, use um mapa de cabeçalhos novo no handler.
+The exporter creates a server span for each sampled request and uses W3C `traceparent`. The context follows the handler's future across suspension points. With both `discovery` and `observability` enabled, `Discovery::get` propagates context automatically. For a custom client, create a fresh header map in the handler.
 
 ```rust
 let mut headers = arara::axum::http::HeaderMap::new();
@@ -84,13 +86,13 @@ arara::observability::inject_context(&mut headers);
 let response = client.get(url).headers(headers).send().await?;
 ```
 
-O Arara descarta `tracestate` e `baggage` de entrada. O provedor do SDK pertence à aplicação. Ele não modifica o provedor global do processo. A fila de exportação em lote tem capacidade limitada e pode descartar spans sob sobrecarga. O cliente HTTP limita cada envio a três segundos e recusa redirecionamentos. Chame `shutdown().await` uma vez após drenar as requisições. A espera pelo encerramento é limitada a cinco segundos.
+Arara discards incoming `tracestate` and `baggage`. The SDK provider belongs to the application and leaves the global process provider unchanged. The bounded batch export queue can drop spans under heavy load. The HTTP client enforces a 3-second timeout per export and refuses redirects. Call `shutdown().await` once after draining requests. Shutdown waits up to 5 seconds.
 
-## Testar
+## Run the tests
 
 ```sh
 cargo test -p arara --no-default-features --features observability --lib observability
 cargo test -p arara --no-default-features --features observability --test observability
 ```
 
-O teste de integração inicia um receptor HTTP em loopback e verifica método de exportação, conteúdo Protobuf, identificadores do trace remoto e ausência de dados sensíveis.
+The integration test starts a loopback HTTP receiver and verifies the export method, Protobuf payload, remote trace IDs, and absence of sensitive data.

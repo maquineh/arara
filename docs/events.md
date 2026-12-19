@@ -1,44 +1,46 @@
-# Event Bus distribuído
+# Distributed event bus
 
-O barramento da feature `events` usa Redis Pub/Sub para distribuir notificações entre réplicas. Cada processo mantém um [EventHub](realtime.md) para WebSocket, SSE e assinaturas Rust. As mensagens recebidas do Redis entram no hub e nunca voltam ao barramento.
+**English** · [Português (Brasil)](pt-BR/events.md) · [All guides](README.md)
 
-Para manter eventos após desconexões e reinícios, use o [Event Bus persistente](durable.md) com Kafka ou RabbitMQ. É possível combinar a [Outbox](outbox.md) para as entregas de negócio e o Redis Pub/Sub para atualização da interface em tempo real.
+The `events` feature uses Redis Pub/Sub to distribute notifications across replicas. Each process maintains an [EventHub](realtime.md) for WebSocket, SSE, and Rust subscriptions. Messages received from Redis flow into the hub and never return to the bus.
 
-## Teste em dois terminais
+To retain events across disconnects and restarts, use the [persistent event bus](durable.md) with Kafka or RabbitMQ. You can combine the [outbox](outbox.md) for business events with Redis Pub/Sub for live UI updates.
 
-Use um Redis de desenvolvimento. Nos dois terminais, configure o mesmo servidor e o mesmo prefixo.
+## Test in two terminals
+
+Use a development Redis instance. Configure the same server and prefix in both terminals.
 
 ```sh
 export ARARA_EVENT_BUS_URL=redis://127.0.0.1:6379
 export ARARA_EVENT_BUS_PREFIX=loja-dev
 ```
 
-Na raiz do framework, inicie o [consumidor](../examples/events.rs) e aguarde a mensagem de prontidão.
+From the framework root, start the [consumer](../examples/events.rs) and wait for the readiness message.
 
 ```sh
 cargo run --locked --no-default-features --features events --example events -- ouvir
 ```
 
-No segundo terminal, publique um pedido. O consumidor deve exibir `Pedido criado #42`.
+In the second terminal, publish an order. The consumer should display `Pedido criado #42`.
 
 ```sh
 cargo run --locked --no-default-features --features events --example events -- enviar
 ```
 
-## Configuração e isolamento
+## Configuration and isolation
 
-| Variável | Comportamento |
+| Variable | Behavior |
 | --- | --- |
-| `ARARA_EVENT_BUS_URL` | Aceita `redis://` ou `rediss://`. Sem ela, `EventBus::from_env` devolve `Ok(None)`. O cache e o limitador usam configuração independente. |
-| `ARARA_EVENT_BUS_PREFIX` | O comando `serve` usa o nome da aplicação. `EventBus::from_env` usa `arara`. Escolha um prefixo exclusivo por aplicação e ambiente. |
+| `ARARA_EVENT_BUS_URL` | Accepts `redis://` or `rediss://`. If unset, `EventBus::from_env` returns `Ok(None)`. The cache and rate limiter have separate settings. |
+| `ARARA_EVENT_BUS_PREFIX` | The `serve` command uses the application name. `EventBus::from_env` uses `arara`. Choose a unique prefix for each application and environment. |
 
-Cada mensagem usa um canal `<prefixo>:events:v1:<tenant>:<tópico>`. Os três nomes aceitam de 1 a 128 caracteres ASCII entre letras, números, ponto, hífen e sublinhado. O limite de 256 KiB inclui todo o envelope JSON. O hub recebe somente o campo `data`. O campo `origin` identifica a instância que já fez a entrega local.
+Each message uses a channel named `<prefix>:events:v1:<tenant>:<topic>`. Each of the three names accepts 1–128 ASCII letters, digits, periods, hyphens, or underscores. The 256 KiB limit applies to the entire JSON envelope. The hub receives only the `data` field. The `origin` field identifies the instance that already delivered the message locally.
 
-Redis Pub/Sub compartilha canais entre bases lógicas do mesmo servidor. Use o mesmo prefixo somente entre réplicas de confiança, com o mesmo mapeamento de tenants. Restrinja a credencial aos canais desse prefixo, com permissões de publicação, assinatura por padrão e ping, e prefira `rediss://` entre hosts. Todas as réplicas desse grupo podem ler e publicar em todos os seus tenants. O barramento não autentica usuários.
+Redis Pub/Sub shares channels across logical databases on the same server. Share a prefix only among trusted replicas with identical tenant mappings. Restrict credentials to channels under that prefix and grant permissions to publish, subscribe by pattern, and ping. Prefer `rediss://` between hosts. All replicas in the group can read and publish messages for every tenant in the group. The application handles user authentication.
 
-## Uso no servidor
+## Use the bus on the server
 
-Crie um barramento por hub compartilhado e publique após o commit. O construtor espera a confirmação da assinatura no Redis. A configuração explícita de um servidor indisponível falha na inicialização. O exemplo abaixo usa o tenant `acme` para ilustrar uma identidade já autorizada.
+Create one bus per shared hub and publish after the transaction commits. The constructor waits for Redis to confirm the subscription. Startup fails if you explicitly configure an unavailable server. This example uses `acme` as a tenant the application has already authorized.
 
 ```rust
 use arara::{events::EventBus, realtime::EventHub};
@@ -60,18 +62,18 @@ async fn exemplo() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-O método `hub.router("pedido.criado")` oferece `/events` e `/ws` para o mesmo tópico. O middleware deve injetar o `StreamScope` autorizado. Os canais do CRUD continuam exigindo acesso de leitura e, em modo multi-tenant, o papel do tenant solicitado. Um ticket emitido pelo processo A precisa ser usado na própria réplica A. Use afinidade de sessão quando o cliente usa tickets.
+The `hub.router("pedido.criado")` method exposes `/events` and `/ws` for the same topic. Middleware must inject the authorized `StreamScope`. CRUD channels still require read access and, in multi-tenant mode, the role for the requested tenant. A ticket issued by replica A must be redeemed on replica A. Enable session affinity when clients use tickets.
 
-## Falhas e encerramento
+## Failures and shutdown
 
-- Uma publicação válida chega ao hub local antes de tentar o Redis. Se o Redis não responder em 500 ms ou a conexão falhar, o método devolve `EventError::Unavailable`. A entrega remota é incerta. Repetir a publicação pode duplicar eventos. Uma confirmação do Redis não comprova o consumo pelo cliente.
-- Durante uma queda, a assinatura reconecta com espera progressiva entre 100 ms e 10 s. Há um ping a cada 15 s. O Redis não conserva histórico de Pub/Sub. Releia o estado autorizado ao reconectar, ao observar `RecvError::Lagged` ou ao detectar perda de eventos. Para trabalho que exija confirmação, use [jobs com RabbitMQ](jobs.md).
-- `snapshot()` mostra estado da assinatura, publicações confirmadas, eventos remotos aceitos, falhas de transporte, envelopes rejeitados e reconexões. Não inclui dados de usuários.
-- `shutdown().await` encerra a escuta de todos os clones e bloqueia novas publicações no barramento. O último clone descartado também cancela a escuta. Assinaturas já abertas no hub local continuam independentes.
+- A valid publication reaches the local hub before the bus tries Redis. If Redis fails to respond within 500 ms or the connection fails, the method returns `EventError::Unavailable`. Remote delivery is uncertain. Retrying may duplicate events. A Redis acknowledgment does not guarantee that a client consumed the message.
+- During an outage, the subscription reconnects with backoff ranging from 100 ms to 10 seconds. The bus sends a ping every 15 seconds. Redis retains no Pub/Sub history. Reload the state the user is authorized to see after reconnecting, receiving `RecvError::Lagged`, or detecting lost events. For work that requires acknowledgment, use [RabbitMQ jobs](jobs.md).
+- `snapshot()` reports subscription status, confirmed publications, accepted remote events, transport failures, rejected envelopes, and reconnections. It excludes user data.
+- `shutdown().await` stops the listener for all clones and prevents new publications on the bus. Dropping the last clone also cancels the listener. Existing subscriptions to the local hub remain independent.
 
-## Verificação
+## Verification
 
-Os testes de integração usam uma instância descartável do Redis. O teste de reconexão interrompe as duas conexões de uma réplica por meio de um proxy TCP local.
+The integration tests use a disposable Redis instance. The reconnection test interrupts both connections of one replica through a local TCP proxy.
 
 ```sh
 ARARA_REDIS_TEST_URL=redis://127.0.0.1:6379 \
@@ -79,4 +81,4 @@ ARARA_REDIS_TEST_URL=redis://127.0.0.1:6379 \
   --lib events::tests::redis_live -- --ignored
 ```
 
-O [teste de ponta a ponta](../tests/distributed_e2e.py) abre quatro conexões SSE na API gerada, alterna escritas entre duas réplicas e verifica dez entregas em dois tenants. Usa os mesmos schemas migrados e credenciais de teste do [teste de canais](../tests/streams_e2e.py), além do Redis.
+The [end-to-end test](../tests/distributed_e2e.py) opens four SSE connections to the generated API, alternates writes between two replicas, and verifies ten deliveries across two tenants. It uses Redis along with the same migrated schemas and test credentials as the [streaming test](../tests/streams_e2e.py).

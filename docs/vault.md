@@ -1,12 +1,14 @@
 # HashiCorp Vault
 
-O Arara carrega um segredo [KV v2](https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2) antes de abrir os pools do PostgreSQL ou Oracle. A [CLI](cli.md) inclui essa integração nos projetos criados com `platform`, ativo por padrão. Os comandos `plan`, `migrate` e `serve` usam o cofre. A exportação local de contratos OpenAPI e GraphQL funciona sem rede e sem credenciais.
+**English** · [Português (Brasil)](pt-BR/vault.md) · [All guides](README.md)
 
-## Configurar um serviço
+Arara loads a [KV v2](https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2) secret before opening the PostgreSQL or Oracle connection pools. The [CLI](cli.md) includes this integration in projects using `platform`, which is enabled by default. The `plan`, `migrate` and `serve` commands use Vault. Local OpenAPI and GraphQL contract exports work offline without credentials.
 
-Reserve um caminho por serviço e ambiente. Por exemplo, no mount `secret`, guarde em `producao/loja` um objeto com `ARARA_POSTGRES_URL` e `ARARA_AUDIT_KEY`. Use strings de uma linha, não vazias. Siga os requisitos do [driver do banco](bancos.md) e da [auditoria](audit.md). Proteja também a gravação nesse caminho, pois quem puder alterar as URLs controla o destino das conexões.
+## Configure a service
 
-A identidade da aplicação precisa apenas de leitura no caminho de dados. Uma política HCL mínima para esse exemplo é a seguinte.
+Reserve a separate path for each service and environment. For example, in the `secret` mount, store an object with `ARARA_POSTGRES_URL` and `ARARA_AUDIT_KEY` at `producao/loja`. Use nonempty, single-line strings. Follow the [database driver](bancos.md) and [auditing](audit.md) requirements. Restrict write access to this path because anyone who can change the URLs controls where the application connects.
+
+The application identity needs only read access to the data path. This minimal HCL policy grants that access for the example.
 
 ```hcl
 path "secret/data/producao/loja" {
@@ -14,7 +16,7 @@ path "secret/data/producao/loja" {
 }
 ```
 
-Monte o arquivo do token com acesso restrito ao processo e a CA do Vault em modo somente leitura. Execute os comandos abaixo no diretório da aplicação gerada, com o Keycloak já configurado para `serve`.
+Restrict access to the token file to the application process and mount the Vault CA as read-only. Run the commands below from the generated application directory with Keycloak already configured for `serve`.
 
 ```sh
 export ARARA_VAULT_ADDR=https://vault.example.org:8200
@@ -28,13 +30,13 @@ cargo run -- migrate
 cargo run -- serve
 ```
 
-O mount padrão é `secret`. Use `ARARA_VAULT_MOUNT` para substituí-lo. O cliente acrescenta `/v1/` e `/data/` ao formar a rota. O endereço admite apenas a origem HTTPS, sem usuário, senha, caminho ou consulta. O mount e cada segmento do caminho admitem letras ASCII, números, `_`, `-` e `.`. Segmentos vazios, `.` e `..` são inválidos.
+The default mount is `secret`. Set `ARARA_VAULT_MOUNT` to override it. The client adds `/v1/` and `/data/` when building the route. The address must be an HTTPS origin without a username, password, path or query. The mount and each path segment allow ASCII letters, digits, `_`, `-` and `.`. Empty segments, `.` and `..` are invalid.
 
-Para Oracle, configure `ARARA_VAULT_REQUIRED=ARARA_ORACLE_USER,ARARA_ORACLE_PASSWORD,ARARA_ORACLE_DSN,ARARA_AUDIT_KEY` e guarde essas quatro chaves no caminho escolhido. O Oracle Client, o wallet e `TNS_ADMIN` continuam sob responsabilidade do ambiente de execução.
+For Oracle, set `ARARA_VAULT_REQUIRED=ARARA_ORACLE_USER,ARARA_ORACLE_PASSWORD,ARARA_ORACLE_DSN,ARARA_AUDIT_KEY` and store all four keys at the selected path. The runtime environment still needs to provide Oracle Client, the wallet and `TNS_ADMIN`.
 
-## Autenticar no Kubernetes
+## Authenticate on Kubernetes
 
-Associe a política de leitura a uma role do [método Kubernetes](https://developer.hashicorp.com/vault/api-docs/auth/kubernetes). Restrinja a role ao namespace, à conta de serviço e à audiência do JWT projetado. No exemplo anterior, troque o arquivo de token do Vault pelas opções a seguir.
+Attach the read policy to a role in the [Kubernetes auth method](https://developer.hashicorp.com/vault/api-docs/auth/kubernetes). Restrict the role to the namespace, service account and audience of the projected JWT. In the previous example, replace the Vault token file with these settings.
 
 ```sh
 unset ARARA_VAULT_TOKEN_FILE
@@ -43,31 +45,31 @@ export ARARA_VAULT_K8S_MOUNT=kubernetes
 export ARARA_VAULT_K8S_JWT_FILE=/var/run/secrets/arara/token
 ```
 
-O exemplo usa um volume projetado nesse caminho. Sem `ARARA_VAULT_K8S_JWT_FILE`, o cliente lê `/var/run/secrets/kubernetes.io/serviceaccount/token`. O mount de autenticação padrão é `kubernetes`. O cliente envia o JWT e a role para `POST /v1/auth/kubernetes/login` e usa o token de cliente recebido apenas na leitura do KV. Use tokens de curta duração. A inicialização dispensa renovação em segundo plano.
+The example uses a projected volume at this path. If `ARARA_VAULT_K8S_JWT_FILE` is unset, the client reads `/var/run/secrets/kubernetes.io/serviceaccount/token`. The default auth mount is `kubernetes`. The client sends the JWT and role to `POST /v1/auth/kubernetes/login` and uses the returned client token only to read the KV secret. Use short-lived tokens. Startup requires no background renewal.
 
-## Regras de inicialização
+## Startup behavior
 
-- Sem variáveis `ARARA_VAULT_*` a integração fica inativa. Com a integração ativa, opção desconhecida, configuração incompleta ou dois métodos de autenticação interrompem a inicialização.
-- O segredo precisa ter pelo menos uma chave permitida. `ARARA_VAULT_REQUIRED` é uma lista opcional separada por vírgulas. Uma chave exigida precisa vir do Vault, mesmo que já exista no ambiente. Os valores válidos recebidos substituem os anteriores. As demais variáveis permanecem intactas.
-- O cliente exige uma versão KV v2 positiva, disponível e sem `deletion_time`, inclusive sem exclusão agendada. Um erro de transporte ou acesso, resposta inesperada, segredo apagado ou chave proibida interrompe a inicialização antes de abrir o banco.
-- A confiança TLS usa as raízes do sistema ou apenas o conjunto PEM indicado em `ARARA_VAULT_CA`. O cliente ignora proxies de ambiente e recusa redirecionamentos. Configure o endereço que atende diretamente a leitura. Só para testes locais, `ARARA_VAULT_DEV_HTTP=1` permite uma origem HTTP com IP de loopback, como `http://127.0.0.1:8200`.
-- O limite de conexão é 2 s e o de cada requisição completa é 5 s. Login e leitura são requisições distintas. O cliente aceita credenciais de até 16 KiB, conjunto PEM de até 1 MiB e respostas de até 128 KiB. Os erros não incluem o corpo, o endereço ou a credencial.
+- The integration stays inactive when no `ARARA_VAULT_*` variables are present. Once active, an unknown option, incomplete configuration or two authentication methods will stop startup.
+- The secret must contain at least one allowed key. `ARARA_VAULT_REQUIRED` is an optional comma-separated list. Required keys must come from Vault even if they already exist in the environment. Valid values from Vault replace existing values. All other variables remain unchanged.
+- The client requires an available KV v2 version with a positive version number and an empty `deletion_time`. This rules out scheduled deletion too. Transport or access errors, unexpected responses, deleted secrets and disallowed keys stop startup before the database connection opens.
+- TLS validation uses the system roots or only the PEM bundle specified in `ARARA_VAULT_CA`. The client ignores environment proxy settings and refuses redirects. Configure an address that serves reads directly. For local testing only, `ARARA_VAULT_DEV_HTTP=1` allows an HTTP origin with a loopback IP, such as `http://127.0.0.1:8200`.
+- The connection timeout is 2 seconds and the total timeout per request is 5 seconds. Login and reading the secret are separate requests. The client accepts credentials up to 16 KiB, a PEM bundle up to 1 MiB and responses up to 128 KiB. Errors omit the body, address and credential.
 
-| Finalidade | Chaves aceitas no KV |
+| Purpose | Allowed KV keys |
 | --- | --- |
 | PostgreSQL | `ARARA_POSTGRES_URL` |
 | Oracle | `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, `ARARA_ORACLE_DSN` |
-| Redis e serviços | `ARARA_REDIS_URL`, `ARARA_CRON_REDIS_URL`, `ARARA_DISCOVERY_URL`, `ARARA_EVENT_BUS_URL` |
-| Mensageria | `ARARA_RABBITMQ_URL`, `ARARA_KAFKA_USERNAME`, `ARARA_KAFKA_PASSWORD` |
-| Identidade, auditoria e endpoints | `ARARA_IDENTITY_KEY`, `ARARA_AUDIT_KEY`, `ARARA_METRICS_TOKEN`, `ARARA_GRPC_TOKEN` |
+| Redis and services | `ARARA_REDIS_URL`, `ARARA_CRON_REDIS_URL`, `ARARA_DISCOVERY_URL`, `ARARA_EVENT_BUS_URL` |
+| Messaging | `ARARA_RABBITMQ_URL`, `ARARA_KAFKA_USERNAME`, `ARARA_KAFKA_PASSWORD` |
+| Identity, auditing and endpoints | `ARARA_IDENTITY_KEY`, `ARARA_AUDIT_KEY`, `ARARA_METRICS_TOKEN`, `ARARA_GRPC_TOKEN` |
 
-Os comandos gerados executam `arara::vault::bootstrap_sync()?` antes do Tokio. A função relança o mesmo binário com os argumentos originais e os segredos no ambiente do novo processo. Ela retira as opções `ARARA_VAULT_*`, evitando uma segunda consulta. No Unix, o PID é preservado. Nas demais plataformas, o processo original aguarda o filho. Use um executável protegido contra alterações e execute a função antes de abrir threads ou realizar efeitos externos.
+Generated commands call `arara::vault::bootstrap_sync()?` before starting Tokio. The function relaunches the same binary with the original arguments and the secrets in the new process's environment. It removes the `ARARA_VAULT_*` options to prevent a second lookup. On Unix, the PID stays the same. On other platforms, the original process waits for the child. Protect the executable against modification and call the function before starting threads or performing operations with external side effects.
 
-**Rotação e exposição.** Reinicie as réplicas para carregar uma nova versão. O ambiente pode ser lido por processos privilegiados ou herdado por subprocessos. Restrinja diagnósticos e dumps, evite imprimir o ambiente e remova as credenciais ao lançar outros executáveis. O token do Vault e o JWT não são adicionados ao ambiente pelo cliente.
+**Rotation and exposure.** Restart replicas to load a new version. Privileged processes may read the environment and subprocesses may inherit it. Restrict diagnostics and dumps, avoid printing the environment and remove credentials when launching other executables. The client never adds the Vault token or JWT to the environment.
 
-## Consumir os valores em memória
+## Read values into memory
 
-Aplicações próprias podem habilitar só a feature `vault` do crate `arara` e chamar `Vault::read` no Tokio. Cada leitura reabre o arquivo de credencial. Esta variante não relança o processo e entrega apenas os valores em memória.
+Custom applications can enable just the `vault` feature of the `arara` crate and call `Vault::read` in Tokio. Each read reopens the credential file. This approach keeps the values in memory and leaves the current process running.
 
 ```rust
 use arara::vault::{Vault, VaultError};
@@ -80,11 +82,11 @@ async fn verificar_configuracao() -> Result<(), VaultError> {
 }
 ```
 
-`Vault::from_options` recebe um `BTreeMap<String, String>` com os nomes sem o prefixo `ARARA_VAULT_`. Os valores disponíveis em `Secrets` não implementam impressão automática do conjunto.
+`Vault::from_options` accepts a `BTreeMap<String, String>` with the `ARARA_VAULT_` prefix omitted from option names. The `Secrets` type deliberately omits automatic formatting to avoid printing the whole collection.
 
-## Reproduzir os testes
+## Reproduce the tests
 
-Na raiz do repositório, execute os testes Rust de autenticação, validação e erros com servidores em loopback. O teste Python exige o binário `vault` no PATH ou a opção `--vault /caminho/do/vault`. Ele inicia e encerra um Vault dev TLS próprio, gera credenciais efêmeras, cria uma política de leitura e verifica os caminhos de sucesso e falha. O teste do login Kubernetes usa um servidor simulado.
+From the repository root, run the Rust authentication, validation and error tests against loopback servers. The Python test requires the `vault` executable on PATH or the `--vault /caminho/do/vault` option. It starts and stops its own TLS-enabled Vault dev server, generates ephemeral credentials, creates a read policy and checks both success and failure cases. The Kubernetes login test uses a simulated server.
 
 ```sh
 cargo test --locked --no-default-features --features vault --test vault
@@ -92,4 +94,4 @@ cargo build --locked --no-default-features --features vault --example vault
 python3 tests/vault_live.py
 ```
 
-Para testar também o aplicativo, acrescente `--app /caminho/do/binario/loja` ao comando Python. Compile antes a API PostgreSQL de `produto` descrita no [guia da CLI](cli.md), com `nome`, `preco` e `ativo`. Configure `ARARA_TEST_PG_URL` para um banco vazio e descartável `arara_test`, com IP de loopback e `?sslmode=require`, e `ARARA_TEST_PG_CA` para a CA do banco. O teste **cria tabelas e grava um produto**. Ele verifica o plano, a migração, a prontidão, o acesso às métricas, a escrita, a leitura e o evento de auditoria HTTP.
+To test a generated application too, add `--app /caminho/do/binario/loja` to the Python command. First build the PostgreSQL `produto` API in the [CLI guide](cli.md) with the `nome`, `preco` and `ativo` fields. Point `ARARA_TEST_PG_URL` at an empty, disposable `arara_test` database using a loopback IP and `?sslmode=require`. Set `ARARA_TEST_PG_CA` to the database CA. The test **creates tables and writes a product**. It checks the plan, migration, readiness, metrics access, write, read and HTTP audit event.

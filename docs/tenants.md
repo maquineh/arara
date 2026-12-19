@@ -1,12 +1,14 @@
-# Multi-tenancy por schema
+# Schema-based multi-tenancy
 
-A API gerada compartilha um pool e qualifica o nome das tabelas em cada consulta. Por exemplo, `GET /produtos/1` pode consultar `loja_a.produtos` ou `loja_b.produtos`. A configuração do servidor fornece o nome físico. O cabeçalho HTTP seleciona um identificador lógico, sujeito à autorização.
+**English** · [Português (Brasil)](pt-BR/tenants.md) · [All guides](README.md)
 
-## Configurar dois tenants
+The generated API shares a connection pool and qualifies table names in each query. For example, `GET /produtos/1` can query either `loja_a.produtos` or `loja_b.produtos`. The server configuration supplies the physical schema name. The HTTP header selects a logical identifier subject to authorization.
 
-1. Crie os schemas `loja_a` e `loja_b` e as permissões dos usuários do banco antes do primeiro `plan`. No Oracle, o schema corresponde ao usuário proprietário. Para PostgreSQL local, o [roteiro do Compose](docker.md) mostra o provisionamento. Use contas de implantação separadas em produção.
-2. Configure o [Keycloak](keycloak.md). Para permitir leitura somente em `acme`, conceda os papéis de cliente `tenant:acme` e `produtos:read`. Para liberar os dois tenants, inclua também `tenant:bravo`. Use `produtos:write` e `produtos:delete` para autorizar as demais operações.
-3. Com o banco e o emissor configurados, execute na raiz da aplicação gerada.
+## Configure two tenants
+
+1. Create the `loja_a` and `loja_b` schemas and grant the database users the necessary permissions before running `plan` for the first time. In Oracle, the schema corresponds to the owning user. For local PostgreSQL, the [Compose guide](docker.md) covers provisioning. Use separate deployment accounts in production.
+2. Configure [Keycloak](keycloak.md). To grant read access to `acme` only, assign the `tenant:acme` and `produtos:read` client roles. To allow access to both tenants, also grant `tenant:bravo`. Use `produtos:write` and `produtos:delete` to authorize the other operations.
+3. With the database and issuer configured, run these commands from the root of the generated application.
 
 ```sh
 export ARARA_TENANTS=acme:loja_a,bravo:loja_b
@@ -14,30 +16,30 @@ unset ARARA_DEV_NO_AUTH
 cargo run -- plan
 ```
 
-Revise as tabelas qualificadas do plano. Depois, em um banco de teste, execute `cargo run -- migrate` e `cargo run -- serve`. A migração aditiva executa uma operação por recurso e schema. Não há transação única entre todos os schemas. Uma falha pode deixar operações anteriores aplicadas. Corrija a causa e confira o plano novamente. Não existe cópia automática de dados antigos de `public`.
+Review the schema-qualified tables in the plan. Then run `cargo run -- migrate` and `cargo run -- serve` against a test database. The additive migration runs one operation per resource and schema. The operations span multiple transactions, so a failure may leave earlier changes in place. Fix the cause and check the plan again. Arara does not automatically copy existing data from `public`.
 
-Use um access token válido para a audiência da API.
+Use an access token valid for the API's audience.
 
 ```sh
 printf 'Authorization: Bearer %s\nX-Tenant-ID: acme\n' "$ACCESS_TOKEN" |
   curl -i --header @- http://127.0.0.1:3000/produtos
 ```
 
-| Situação | Resposta |
+| Condition | Response |
 | --- | --- |
-| Token inválido ou ausente | 401 |
-| Token sem o papel da operação | 403 |
-| Cabeçalho ausente, repetido ou malformado com tenants ativos | 400 |
-| Identificador desconhecido ou sem permissão | 403 |
-| Cabeçalho informado sem multi-tenancy configurado | 400 |
+| Missing or invalid token | 401 |
+| Token lacks the role for the operation | 403 |
+| Missing, repeated or malformed header when tenants are enabled | 400 |
+| Unknown tenant ID or insufficient tenant permissions | 403 |
+| Header supplied when multi-tenancy is disabled | 400 |
 
-Os papéis de operação valem para **todos** os tenants aos quais a mesma identidade tem acesso. Para conceder escrita em um tenant e somente leitura em outro, adicione uma política por combinação de tenant e operação ou use tokens com escopos distintos. O CRUD não aplica regras de propriedade de registros.
+Operation roles apply to **all** tenants accessible to the same identity. To allow writes in one tenant and reads only in another, add a policy for each combination of tenant and operation or use tokens with different scopes. CRUD does not enforce record ownership.
 
-Os identificadores têm até 63 bytes, começam com letra minúscula ASCII e admitem números e sublinhado. O nome lógico aceita também hífen. Os nomes `read`, `write` e `delete` são reservados para evitar colisões com os papéis de um recurso chamado `tenant`. O servidor rejeita nomes e schemas repetidos, nomes qualificados e schemas reservados. Não use palavras SQL reservadas. A variável ausente mantém o modo de schema padrão. Uma variável vazia é inválida. O modo de desenvolvimento sem autenticação não permite ativar tenants.
+Identifiers can be up to 63 bytes long. They must start with a lowercase ASCII letter and can include lowercase ASCII letters, digits and underscores. Logical names also allow hyphens. The names `read`, `write` and `delete` are reserved to avoid collisions with roles for a resource named `tenant`. The server rejects duplicate names and schemas, qualified names and reserved schemas. Avoid SQL reserved words. Leaving the variable unset keeps the default schema mode. An empty variable is invalid. Development mode without authentication does not support tenants.
 
-## Usar em handlers próprios
+## Use tenants in custom handlers
 
-O filtro `Keycloak::require` coloca o `Principal` autenticado nas extensões. Registre `Tenants::from_env()?` e o pool com `App::service` e selecione o serviço no handler protegido.
+The `Keycloak::require` filter puts the authenticated `Principal` in the request extensions. Register `Tenants::from_env()?` and the pool with `App::service`, then select the service in the protected handler.
 
 ```rust
 use arara::{
@@ -62,8 +64,8 @@ async fn escopo(
 }
 ```
 
-O [ORM](schema.md) não reescreve SQL bruto. Use a visão autorizada em todas as consultas e não confie em nomes de schema fornecidos por usuários, jobs ou parâmetros HTTP. Para isolamento com credenciais independentes, a aplicação precisa de pools separados. Ao reatribuir um schema, revise os papéis, os dados e o prefixo de cache.
+The [ORM](schema.md) leaves raw SQL unchanged. Use the authorized schema view for every query. Never trust schema names supplied by users, jobs or HTTP parameters. For isolation with independent credentials, the application needs separate pools. When reassigning a schema, review the roles, data and cache prefix.
 
-## Cache, cota e eventos
+## Cache, quotas and events
 
-O CRUD verifica os papéis antes de consultar a [cota compartilhada](rate-limit.md) e o [cache](redis.md). A invalidação afeta as páginas e itens do recurso naquele tenant. [Eventos](realtime.md) usam canais separados por tenant e recurso na instância da API. O ticket de acesso ao stream herda o escopo autorizado, dispensa o cabeçalho na conexão e expira em até 30 segundos. Em várias réplicas, mantenha afinidade entre emissão e uso do ticket. O [teste de integração](testes-api.md) executa o mesmo ID de produto em dois schemas e confere as leituras com o mesmo token nas duas réplicas.
+CRUD checks roles before consulting the [shared quota](rate-limit.md) and [cache](redis.md). Invalidation affects the resource's pages and items within that tenant. [Events](realtime.md) use separate channels for each tenant and resource on the API instance. A stream access ticket inherits the authorized scope, lets clients connect without the tenant header and expires within 30 seconds. With multiple replicas, route ticket issuance and redemption to the same replica. The [integration test](testes-api.md) uses the same product ID in two schemas and verifies reads with the same token on both replicas.

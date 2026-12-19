@@ -1,15 +1,17 @@
-# Vínculos de identidade no PostgreSQL e no Oracle
+# Identity links in PostgreSQL and Oracle
 
-Com a feature `auth` e o driver escolhido, `arara::db::Postgres` e `arara::db::Oracle` implementam `arara::auth::IdentityStore`. Uma cópia do provider compartilha o pool da aplicação. Escolha um único banco de identidades por instalação e use a mesma chave HMAC em todas as instâncias. Trocar a chave sem migrar os vínculos fará os usuários parecerem novos no próximo login.
+**English** · [Português (Brasil)](pt-BR/identidades-sql.md) · [All guides](README.md)
 
-## Instalação
+With the `auth` feature and the corresponding driver enabled, `arara::db::Postgres` and `arara::db::Oracle` implement `arara::auth::IdentityStore`. Cloning a provider shares the application's connection pool. Choose one identity database per installation and use the same HMAC key across all instances. If you change the key without migrating the links, returning users will appear to be new users the next time they sign in.
 
-1. Configure o driver conforme [Bancos de dados](bancos.md). Use um esquema de teste exclusivo para validar a instalação.
-2. Execute uma única vez o script do seu banco, com a credencial de migração. Os scripts criam a tabela e seus índices de unicidade. Não há DDL no login.
-3. Garanta que a aplicação resolva o nome `arara_identities` no esquema correto. No PostgreSQL, fixe o `search_path` em esquemas de confiança. No Oracle, use o esquema configurado ou um sinônimo privado. Conceda à aplicação apenas `SELECT` e `INSERT` nessa tabela e os privilégios necessários para conexão e acesso ao esquema.
-4. Crie o pool uma vez na inicialização. Passe o provider ao componente de autenticação como repositório. Os vínculos persistem entre reinícios. A tabela não guarda as sessões HTTP.
+## Setup
 
-O exemplo usa as features `auth` e `postgres`. Para o Oracle, habilite `oracle` e troque `Postgres` por `Oracle`.
+1. Configure the driver as described in [PostgreSQL and Oracle](bancos.md). Use a dedicated test schema to verify the installation.
+2. Run your database's script once using the migration credentials. The scripts create the table and its unique indexes. Sign-in runs no DDL.
+3. Make sure the application resolves `arara_identities` in the correct schema. In PostgreSQL, restrict `search_path` to trusted schemas. In Oracle, use the configured schema or a private synonym. Grant the application only `SELECT` and `INSERT` on this table, along with the privileges needed to connect and access the schema.
+4. Create the pool once at startup. Pass the provider to the authentication component as its identity store. Links persist across restarts. The table does not store HTTP sessions.
+
+The example uses the `auth` and `postgres` features. For Oracle, enable `oracle` and replace `Postgres` with `Oracle`.
 
 ```rust
 use arara::{auth::{Auth, Provider}, db::Postgres};
@@ -27,7 +29,7 @@ async fn authentication(key: [u8; 32]) -> Result<Auth, Box<dyn std::error::Error
 
 ### PostgreSQL
 
-Em uma sessão do psql conectada ao banco de destino, a partir da raiz do projeto, execute o comando abaixo. A opção interrompe o script no primeiro erro.
+From the project root, open a psql session connected to the target database and run the following commands. The first setting stops the script on the first error.
 
 ```psql
 \set ON_ERROR_STOP on
@@ -36,39 +38,39 @@ Em uma sessão do psql conectada ao banco de destino, a partir da raiz do projet
 
 ### Oracle
 
-Em uma sessão do SQL*Plus conectada ao esquema de destino, a partir da raiz do projeto, execute o script abaixo.
+From the project root, open a SQL*Plus session connected to the target schema and run the following script.
 
 ```sql
 @sql/oracle.sql
 ```
 
-## Dados e concorrência
+## Data and concurrency
 
-| Campo | Conteúdo | Limite |
+| Field | Contents | Limit |
 | --- | --- | --- |
-| `issuer` | Identificador exato do emissor configurado | 512 bytes |
-| `subject_key` | HMAC codificado em Base64 URL sem preenchimento | 43 bytes |
-| `user_id` | Identificador aleatório da conta local | 43 bytes |
+| `issuer` | Exact identifier of the configured issuer | 512 bytes |
+| `subject_key` | HMAC encoded as unpadded URL-safe Base64 | 43 bytes |
+| `user_id` | Random identifier of the local account | 43 bytes |
 
-O repositório não armazena CPF, e-mail, tokens do provedor ou segredo do cliente. Os valores continuam sendo identificadores pseudônimos. Restrinja o acesso aos dados e aos backups. No PostgreSQL, a ordenação `"C"` preserva diferenças de caixa. No Oracle, as colunas `RAW` armazenam os bytes originais e evitam conversões de texto.
+The store omits Brazilian taxpayer numbers (CPF), email addresses, provider tokens and client secrets. The stored values are still pseudonymous identifiers. Restrict access to the data and backups. In PostgreSQL, the `"C"` collation preserves case distinctions. In Oracle, `RAW` columns store the original bytes and avoid text conversions.
 
-A chave primária impede que duas contas reivindiquem o mesmo par de emissor e sujeito. A outra restrição única admite apenas uma identidade de cada emissor por conta. O primeiro login cria o identificador da conta. Para adicionar outra identidade, a conta precisa existir. O destino vem da sessão autenticada. Um cliente HTTP nunca deve poder escolher o `user_id` diretamente.
+The primary key prevents two accounts from claiming the same issuer and subject pair. A second unique constraint allows only one identity from each issuer per account. The first sign-in creates the account ID. Linking another identity requires an existing account. The authenticated session determines the target account. Never let an HTTP client choose the `user_id` directly.
 
-Uma corrida entre logins equivalentes devolve o mesmo dono. Uma tentativa de transferir uma identidade existente gera `StoreError::Conflict`. Em caso de disputa, o PostgreSQL usa `ON CONFLICT DO NOTHING` seguido de outra leitura e o Oracle trata `ORA-00001` na transação antes da releitura. Use o nível de isolamento padrão `READ COMMITTED`. O contrato pressupõe que as linhas sejam acrescentadas pelo framework. Uma futura rotina de desvinculação precisará coordenar exclusões com as gravações concorrentes.
+Concurrent sign-ins for the same identity resolve to the same owner. Attempting to transfer an existing identity returns `StoreError::Conflict`. On contention, PostgreSQL uses `ON CONFLICT DO NOTHING` followed by another read. Oracle handles `ORA-00001` within the transaction before reading again. Use the default `READ COMMITTED` isolation level. The contract assumes the framework only appends rows. Any future unlink operation will need to coordinate deletions with concurrent writes.
 
-## Testes de integração
+## Integration tests
 
-O comando `cargo test --test account_databases` roda o contrato localmente em SQLite. Os testes externos usam as variáveis do provider. Cada execução cria novos usuários fictícios com emissores aleatórios em `.invalid`. As linhas permanecem no banco, de forma que o usuário de execução não precisa de `DELETE`. Use um esquema descartável com a migração já aplicada. Rode o comando correspondente ao seu banco.
+Run `cargo test --test account_databases` to exercise the contract locally on SQLite. External tests use the provider's environment variables. Each run creates new fictitious users with random issuers under `.invalid`. Rows remain in the database, so the runtime user does not need `DELETE`. Use a disposable schema with the migration already applied. Run the command for your database.
 
 ```bash
 ARARA_TEST_ACCOUNTS=1 cargo test --features postgres --test account_databases postgres_accounts -- --ignored
 ARARA_TEST_ACCOUNTS=1 cargo test --features oracle --test account_databases oracle_accounts -- --ignored
 ```
 
-A suíte cobre logins simultâneos, tentativa de vincular uma identidade a duas contas, conflito de duas identidades do mesmo emissor, repetição de vínculo, emissor com diferença de caixa, consulta de emissores e rejeição de conta inexistente.
+The suite covers simultaneous sign-ins, attempts to link one identity to two accounts, conflicts between two identities from the same issuer, repeated links, case differences in issuer names, issuer lookups and rejection of nonexistent accounts.
 
-## Referências
+## References
 
-- [Isolamento de transações no PostgreSQL](https://www.postgresql.org/docs/current/transaction-iso.html)
-- [Tipos RAW no Oracle Database 19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Data-Types.html)
-- [Tipos de parâmetros do driver Oracle para Rust](https://docs.rs/oracle/0.6.3/oracle/sql_type/trait.ToSql.html)
+- [Transaction isolation in PostgreSQL](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [RAW data types in Oracle Database 19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Data-Types.html)
+- [Parameter types in the Oracle driver for Rust](https://docs.rs/oracle/0.6.3/oracle/sql_type/trait.ToSql.html)

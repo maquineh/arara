@@ -1,39 +1,41 @@
-# WebSocket e Server-Sent Events
+# WebSockets and Server-Sent Events
 
-A feature `realtime` adiciona um hub de eventos ao Arara. Ela faz parte da feature `crud` e também funciona sem banco de dados. O exemplo local permite acompanhar o mesmo contador pelos dois protocolos e enviar texto a um WebSocket de eco.
+**English** · [Português (Brasil)](pt-BR/realtime.md) · [All guides](README.md)
+
+The `realtime` feature adds an event hub to Arara. It is included in the `crud` feature and also works without a database. The local example lets you watch the same counter over both protocols and send text to an echo WebSocket.
 
 ```sh
 cargo run --locked --no-default-features --features realtime --example realtime
 ```
 
-Abra [a demonstração](http://127.0.0.1:3106/) nesse endereço exato. O servidor escuta somente em loopback. O [código do exemplo](../examples/realtime.rs) mostra um canal de leitura em `/relogio` e um handler bidirecional em `/eco`. Em outro terminal, `curl -N http://127.0.0.1:3106/relogio/events` acompanha o SSE.
+Open [the demo](http://127.0.0.1:3106/) at this exact address. The server listens only on loopback. The [example source](../examples/realtime.rs) shows a read-only channel at `/relogio` and a bidirectional handler at `/eco`. In a second terminal, run `curl -N http://127.0.0.1:3106/relogio/events` to follow the SSE stream.
 
-## Receber mudanças de um CRUD
+## Receive CRUD change notifications
 
-A API gerada publica uma notificação de criação, alteração ou exclusão. Cada recurso tem as próprias rotas. Para `/produtos`, o leitor precisa do papel de cliente `produtos:read` e, quando o isolamento por tenant está ativo, do acesso ao tenant selecionado.
+The generated API publishes a notification when a record is created, updated, or deleted. Each resource has its own routes. To subscribe to `/produtos`, you need the `produtos:read` client role and, when tenant isolation is enabled, access to the selected tenant.
 
-| Rota | Uso |
+| Route | Purpose |
 | --- | --- |
-| `GET /produtos/events` | SSE com dados JSON em `message` |
-| `GET /produtos/ws` | WebSocket com uma mensagem de texto JSON por mudança |
-| `POST /produtos/stream-ticket` | Credencial curta de uso único para conectar pelo navegador |
+| `GET /produtos/events` | SSE with JSON data in `message` events |
+| `GET /produtos/ws` | WebSocket with one JSON text message per change |
+| `POST /produtos/stream-ticket` | Short-lived, single-use credential for browser connections |
 
-O evento indica a ação e o recurso. Por exemplo, `{"event":"updated","resource":"produtos"}`. As ações possíveis são `created`, `updated` e `deleted`. Releia a consulta autorizada ao receber o evento. Os canais do CRUD são de leitura. Use POST, PUT e DELETE na API para modificar os registros.
+An event identifies the action and resource, for example `{"event":"updated","resource":"produtos"}`. The possible actions are `created`, `updated`, and `deleted`. Rerun the authorized query when you receive an event. CRUD channels are read-only. Use POST, PUT, and DELETE on the API to modify records.
 
-Clientes capazes de definir cabeçalhos enviam o access token em `Authorization: Bearer …` e, quando necessário, o tenant em `X-Tenant-ID`. Com o token na variável `ACCESS_TOKEN`, o exemplo acompanha o tenant `acme`. Omita o segundo cabeçalho ao usar apenas um esquema sem multi-tenancy.
+Clients that can set headers send the access token in `Authorization: Bearer …` and, when required, the tenant in `X-Tenant-ID`. With the token in `ACCESS_TOKEN`, this example follows events for the `acme` tenant. Omit the second header when using a single schema without multi-tenancy.
 
 ```sh
 printf 'Authorization: Bearer %s\nX-Tenant-ID: acme\n' "$ACCESS_TOKEN" |
   curl -N --header @- http://127.0.0.1:3000/produtos/events
 ```
 
-## Conectar pelo navegador
+## Connect from a browser
 
-Defina `ARARA_STREAM_ORIGIN` com a origem exata da página, por exemplo `https://loja.example.org`. A configuração rejeita curingas e barras finais. Quando `Origin` está presente, o hub exige correspondência. Quando a variável está ausente, o hub aceita apenas conexões sem `Origin`. A autorização continua obrigatória no CRUD protegido. Para uma página de outra origem, configure também CORS no servidor para as chamadas HTTP necessárias.
+Set `ARARA_STREAM_ORIGIN` to the exact origin of the page, such as `https://loja.example.org`. The setting rejects wildcards and trailing slashes. When a request includes `Origin`, the hub requires an exact match. If the variable is unset, the hub accepts only connections without `Origin`. Protected CRUD routes still require authorization. If the page runs on a different origin, also configure CORS on the server for the necessary HTTP requests.
 
-No navegador, solicite um ticket por conexão. Ele expira em até 30 segundos e funciona uma única vez na instância que o emitiu. Use HTTPS e WSS em produção. Proteja a query string nos logs do proxy, nas métricas e no rastreamento. Não inclua o access token na URL.
+Request a separate ticket for each browser connection. A ticket expires within 30 seconds and works once on the instance that issued it. Use HTTPS and WSS in production. Protect the query string in proxy logs, metrics, and traces. Never put the access token in a URL.
 
-O exemplo abaixo usa uma página servida na mesma origem da API. Passe o access token mantido pela aplicação e o tenant autorizado. A função `onChange` deve buscar novamente os dados da API.
+This example assumes the page and API share an origin. Pass the access token held by the application and the authorized tenant. The `onChange` function should fetch the latest data from the API.
 
 ```js
 async function openProducts(accessToken, tenant, protocol, onChange) {
@@ -63,26 +65,26 @@ async function openProducts(accessToken, tenant, protocol, onChange) {
 }
 ```
 
-Para reconectar, obtenha um novo ticket e atualize o estado pela API. O código chama `close()` em caso de erro para impedir que o navegador repita automaticamente uma URL já consumida. A conexão autenticada se encerra quando o token que originou a assinatura expira.
+To reconnect, obtain a new ticket and refresh the application state through the API. The example calls `close()` on SSE errors to prevent the browser from automatically retrying a URL whose ticket has already been used. An authenticated connection closes when the token used to open the subscription expires.
 
-## Usar o hub em rotas próprias
+## Use the hub in custom routes
 
-Crie um `EventHub::from_env()?` compartilhado pela aplicação e monte `hub.router("pedidos")` sob o prefixo desejado. No middleware de autorização, insira `StreamScope::new(tenant_autorizado, Some(exp))` nas extensões da requisição, usando o identificador já autorizado e o instante de expiração em segundos Unix. Uma requisição sem escopo ou com escopo vencido recebe 401. Use `None` apenas quando a sessão puder permanecer aberta sem expiração.
+Create an application-wide hub with `EventHub::from_env()?` and mount `hub.router("pedidos")` under your chosen prefix. In the authorization middleware, insert `StreamScope::new(tenant_autorizado, Some(exp))` into the request extensions. Use the authorized tenant ID and an expiration time in Unix seconds. Requests with missing or expired scopes return 401. Use `None` only for sessions allowed to remain open indefinitely.
 
-No serviço, chame `hub.publish(tenant_autorizado, "pedidos", json!({"event":"updated"}))` após confirmar a gravação. O número devolvido indica assinantes locais no momento da publicação. A aplicação também pode assinar `hub.subscribe(tenant_autorizado, "pedidos")` e usar `recv().await` para consumir o JSON serializado no servidor.
+In your service, call `hub.publish(tenant_autorizado, "pedidos", json!({"event":"updated"}))` after committing the write. The return value is the local subscriber count at publication time. The application can also subscribe with `hub.subscribe(tenant_autorizado, "pedidos")` and use `recv().await` to consume serialized JSON on the server.
 
-## Limites e operação
+## Limits and operations
 
-- Cada par de tenant e tópico mantém até 64 eventos, compartilhados pelos assinantes locais. Publique mensagens curtas. O hub libera a sala quando o último assinante sai.
-- Quando um assinante acumula atraso acima da capacidade, o SSE envia `reset` e encerra. O WebSocket fecha com código 1013. O envio de texto ou binário pelo cliente ao canal de leitura fecha o WebSocket com código 1008.
-- O SSE envia comentários de manutenção durante a inatividade. O WebSocket envia ping a cada 20 segundos. Configure o proxy para aceitar upgrades, desativar buffering de SSE e manter conexões ociosas por mais de 20 segundos.
-- O hub e os tickets residem na memória de cada processo. Com várias réplicas, direcione a emissão e o consumo do ticket à mesma réplica. A partir da v0.7, configure o [Event Bus distribuído](events.md) para transmitir notificações entre os hubs via Redis Pub/Sub. Sem `ARARA_EVENT_BUS_URL`, as notificações ficam no processo de origem.
-- Não há replay persistente. A aplicação deve consultar o estado atual ao conectar, reconectar ou detectar atraso.
+- Each tenant and topic pair buffers up to 64 events shared among local subscribers. Keep messages short. The hub releases the channel when the last subscriber leaves.
+- If a subscriber misses more events than the buffer can hold, SSE sends `reset` and ends the stream. WebSocket connections close with code 1013. Sending text or binary data to a read-only channel closes the WebSocket with code 1008.
+- SSE sends keepalive comments during idle periods. WebSockets send a ping every 20 seconds. Configure the proxy to accept upgrades, disable SSE buffering, and keep idle connections open for more than 20 seconds.
+- Each process stores its own hub and tickets in memory. With multiple replicas, route ticket issuance and redemption to the same replica. Since v0.7, you can use the [distributed Event Bus](events.md) to relay notifications between hubs over Redis Pub/Sub. Without `ARARA_EVENT_BUS_URL`, notifications stay in the originating process.
+- The hub provides no persistent replay. Query the current state when connecting, reconnecting, or detecting lag.
 
-## Verificar
+## Verify the setup
 
 ```sh
 cargo test --locked --no-default-features --features realtime --test realtime
 ```
 
-Os [testes de protocolo](../tests/realtime.rs) cobrem expiração de streams, autorização de origem, isolamento, atraso e um handshake WebSocket real. O [teste de integração](../tests/streams_e2e.py) requer Python com `aiohttp`, o aplicativo gerado, os schemas de teste já migrados e tokens temporários emitidos pelo Keycloak.
+The [protocol tests](../tests/realtime.rs) cover stream expiration, origin checks, tenant isolation, lag, and a real WebSocket handshake. The [integration test](../tests/streams_e2e.py) requires Python with `aiohttp`, a generated application, migrated test schemas, and temporary tokens issued by Keycloak.

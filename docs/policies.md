@@ -1,14 +1,16 @@
-# Feature flags e resiliência
+# Feature flags and resilience
 
-Use uma flag para controlar a disponibilidade de um recurso e uma política de resiliência para limitar o custo de chamar outro serviço. São operações independentes. Para executar o [exemplo local](../examples/policies.rs) na raiz do framework, rode o comando abaixo.
+**English** · [Português (Brasil)](pt-BR/policies.md) · [All guides](README.md)
+
+A feature flag controls who can use a feature. A resilience policy limits the resources spent calling another service. You can use either independently. Run the [local example](../examples/policies.rs) from the framework root.
 
 ```sh
 cargo run --locked --no-default-features --features flags --example policies
 ```
 
-## Liberar uma rota por etapas
+## Roll out a route in stages
 
-Em uma [API gerada](cli.md) com Keycloak configurado, o exemplo libera a consulta para cerca de 20% dos sujeitos do tenant `acme`. O cliente precisa do papel `produtos:read` e de `tenant:acme`. O destino precisa ser confiável e aceitar a audiência do token.
+In a [generated API](cli.md) with Keycloak configured, this example enables the query for about 20% of subjects in the `acme` tenant. The client needs both the `produtos:read` and `tenant:acme` roles. Use a trusted destination that accepts the token's audience.
 
 ```sh
 export ARARA_SERVICES='catalogo=https://catalogo.example.org'
@@ -18,9 +20,9 @@ export ARARA_RESILIENCE='{"catalogo":{"max_concurrent":32,"attempts":3,"timeout_
 cargo run -- serve
 ```
 
-O [gateway](gateway.md) verifica a permissão antes da flag. Se a regra estiver desligada, ausente ou não contemplar o solicitante, devolve 404 sem chamar o destino. Uma rota pública não usa cabeçalhos de identidade como fonte de atributos. Uma rota sem `tenant:true` não recebe o identificador de tenant para essa decisão. Os endpoints REST diretos precisam de sua própria política de acesso.
+The [gateway](gateway.md) checks permissions before evaluating the flag. If the rule is disabled, missing, or excludes the caller, the gateway returns 404 without contacting the destination. Public routes ignore identity headers when evaluating flags. A route without `tenant:true` receives no tenant ID for this decision. Direct REST endpoints require their own access policies.
 
-### Formato das regras
+### Rule format
 
 ```json
 {
@@ -35,9 +37,11 @@ O [gateway](gateway.md) verifica a permissão antes da flag. Se a regra estiver 
 }
 ```
 
-As listas opcionais usam correspondência literal. Uma lista ausente ou vazia não restringe a seleção. Quando mais de um filtro está presente, todos precisam coincidir. Uma porcentagem de 1 a 99 usa um valor estável calculado sobre o nome da flag, o tenant e o `sub` verificado, sem sorteio por requisição. Sem um sujeito, a liberação parcial é negada. Zero desliga a regra e 100 inclui todos os que passaram pelos filtros. A porcentagem efetiva em grupos pequenos pode variar.
+Optional lists use exact matching. A missing or empty list imposes no restriction. When a rule specifies several filters, the caller must match all of them.
 
-A configuração aceita até 256 regras em 64 KiB, com nomes de até 80 caracteres ASCII entre letras, números, ponto, hífen e sublinhado. O código da aplicação pode obter `Inject<Flags>` em `serve` ou registrar `app.service(Flags::from_env()?)` em um servidor próprio. Use atributos de uma identidade autenticada.
+For percentages from 1 to 99, the selection uses a stable value derived from the flag name, tenant, and verified `sub`. The same inputs produce the same decision across requests. Partial rollouts exclude callers without a subject. Zero disables the rule, and 100 includes everyone who passes the filters. The actual percentage can vary in small groups.
+
+The configuration supports up to 256 rules in 64 KiB. Names may contain up to 80 ASCII letters, digits, periods, hyphens, and underscores. Application code can extract `Inject<Flags>` under `serve` or register `app.service(Flags::from_env()?)` on a custom server. Use attributes from an authenticated identity.
 
 ```rust
 use arara::flags::Flags;
@@ -48,27 +52,27 @@ flags.replace(r#"{"beta":false}"#)?;
 assert!(!flags.enabled("beta", Some("acme"), Some("42")));
 ```
 
-`replace` publica uma configuração validada para todos os clones no processo. Um erro preserva a configuração anterior. A variável de ambiente é lida na inicialização. Distribua a mesma versão a todas as réplicas para manter a seleção consistente. As flags não concedem permissões.
+The `replace` method publishes a validated configuration to all clones in the process. On error, the previous configuration stays active. The application reads the environment variable at startup. Deploy the same version to every replica to keep selection consistent. Flags never grant permissions.
 
-## Retry, Bulkhead e Timeout
+## Retries, bulkheads, and timeouts
 
-`ARARA_RESILIENCE` associa uma política ao nome exato do serviço no [catálogo](discovery.md). Uma entrada cria um limite compartilhado entre os clones do catálogo e seu gateway no mesmo processo. Cada serviço possui permissões próprias. Sem entrada, mantém-se o comportamento de uma única chamada com o circuito existente.
+`ARARA_RESILIENCE` maps policies to exact service names in the [catalog](discovery.md). Each entry creates a concurrency limit shared by the catalog's clones and its gateway within the same process. Each service has its own pool of permits. Services with no entry keep the default behavior of one call through the existing circuit breaker.
 
-| Opção | Padrão | Regra |
+| Option | Default | Rule |
 | --- | ---: | --- |
-| `max_concurrent` | 64 | 1 a 65.535 operações por processo, incluindo períodos de espera. Sem vaga, falha imediatamente |
-| `attempts` | 1 | 1 a 8 tentativas no total, incluindo a primeira |
-| `timeout_ms` | 3000 | Prazo máximo de cada tentativa, de 1 até `total_ms` |
-| `total_ms` | 6000 | Orçamento total de 1 a 300.000 ms, incluindo descoberta, novas tentativas e esperas |
-| `backoff_ms` | 50 | Teto da primeira espera, de 1 a 60.000 ms. O teto dobra até 60 segundos, com sorteio na metade superior da janela |
+| `max_concurrent` | 64 | 1 to 65,535 operations per process, including those waiting between attempts. Calls fail immediately when no permit is available |
+| `attempts` | 1 | 1 to 8 total attempts, including the initial call |
+| `timeout_ms` | 3000 | Per-attempt deadline in milliseconds, from 1 to `total_ms` |
+| `total_ms` | 6000 | Overall budget of 1 to 300,000 ms, including discovery, retries, and waits |
+| `backoff_ms` | 50 | Cap on the first wait, from 1 to 60,000 ms. The cap doubles up to 60 seconds. Each delay is chosen randomly from the upper half of the window |
 
-Apenas `GET` e `HEAD` do gateway e `Discovery::get` admitem repetição automática. Os casos cobertos são falhas de transporte, timeouts, 502, 503 e 504 do destino. O gateway também traduz respostas incompatíveis em 502. Respostas 4xx, inclusive 429, não provocam repetição. Cada tentativa volta a selecionar uma origem. Um circuito aberto ou a falta de uma instância encerra a operação. O gateway devolve 503 quando o limite de concorrência foi alcançado e 504 quando o prazo se esgota.
+Only gateway `GET` and `HEAD` requests and calls to `Discovery::get` support automatic retries. Eligible failures include transport errors, timeouts, and upstream 502, 503, and 504 responses. The gateway also maps incompatible responses to 502. A 4xx response, including 429, never triggers a retry. Each attempt selects an origin again. An open circuit or lack of an available instance ends the operation. The gateway returns 503 when the concurrency limit is reached and 504 when the deadline expires.
 
-O prazo de três segundos do circuito padrão continua valendo em cada chamada. Também valem os prazos HTTP externos. Se o timeout da política for menor, o cancelamento pode acontecer antes de o circuito registrar uma falha. A política só limita trabalho assíncrono que devolve controle ao runtime. O vencimento de um prazo não desfaz alterações já iniciadas no destino.
+The default circuit breaker's three-second deadline still applies to each call, along with any external HTTP deadlines. A shorter policy timeout may cancel the call before the circuit breaker records a failure. The policy can limit only asynchronous work that yields control to the runtime. A deadline cannot undo changes already started at the destination.
 
-Fora do gateway, `arara::resilience::Policy::once` aplica concorrência e prazo a uma operação executada uma vez. `Policy::retry` recebe uma função que recria a operação e um predicado para os erros transitórios. Timeouts também são repetidos até o limite. Use `retry` somente com operações seguras para repetição. A ausência de fila no bulkhead é intencional. O cliente pode decidir como tratar `Failure::Busy`.
+Outside the gateway, `arara::resilience::Policy::once` applies concurrency and time limits to a single operation. The `Policy::retry` method takes a function that recreates the operation and a predicate that identifies transient errors. It also retries timeouts up to the attempt limit. Use `retry` only for operations that are safe to repeat. The bulkhead deliberately has no queue, leaving callers to decide how to handle `Failure::Busy`.
 
-## Testes
+## Tests
 
 ```sh
 cargo test --locked --no-default-features --features flags --lib flags::

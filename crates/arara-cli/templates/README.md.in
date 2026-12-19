@@ -1,12 +1,12 @@
 # @APP@
 
-API Arara com @PROVIDER@. A raiz do projeto contém um modelo de configuração em
-[.env.example](.env.example). Exporte as variáveis no processo que inicia o
-servidor. Não inclua segredos no Git.
+**English** · [Português (Brasil)](README.pt-BR.md)
 
-## Primeiro recurso
+This is an Arara API using @PROVIDER@. Start with [the environment template](.env.example). Export variables in the process that starts the server. Keep credentials out of Git.
 
-Execute na raiz do projeto com a CLI instalada.
+## Generate your first resource
+
+Run these commands from the project root with the Arara CLI installed. The sample uses `produto` (product) to match the framework's examples.
 
 ```sh
 arara generate crud produto nome:string:max=120 preco:i64:min=0 ativo:bool
@@ -14,18 +14,11 @@ cargo check
 cargo run -- plan
 ```
 
-Revise o plano no banco configurado. Em um banco de desenvolvimento, aplique
-as mudanças com `cargo run -- migrate` e inicie com `cargo run -- serve`.
-O servidor não executa migrações ao iniciar.
+Review the plan against the configured database. On a development database, apply it with `cargo run -- migrate`, then start the server with `cargo run -- serve`. Starting the server never applies migrations.
 
-Acesse o [Swagger UI](http://127.0.0.1:3000/docs) e o
-[OpenAPI](http://127.0.0.1:3000/openapi.json). Para usar o exemplo, configure
-o emissor e a audiência de Keycloak, inclua a audiência no access token e
-atribua os papéis de cliente `produtos:read`, `produtos:write` ou
-`produtos:delete` conforme as permissões desejadas. O Redis é opcional.
+Open [Swagger UI](http://127.0.0.1:3000/docs) or the [OpenAPI document](http://127.0.0.1:3000/openapi.json). Configure the Keycloak issuer and audience, include the audience in the access token and grant the client roles `produtos:read`, `produtos:write` and `produtos:delete` as appropriate. Redis is optional.
 
-Em desenvolvimento local isolado, sem proxy, é possível testar em loopback
-com `ARARA_DEV_NO_AUTH=1 cargo run -- serve`.
+For an isolated local test on loopback without a proxy, start the server with `ARARA_DEV_NO_AUTH=1 cargo run -- serve`. In a second terminal, create a product.
 
 ```sh
 curl -i http://127.0.0.1:3000/produtos \
@@ -33,143 +26,11 @@ curl -i http://127.0.0.1:3000/produtos \
   -d '{"nome":"Café","preco":1500,"ativo":true}'
 ```
 
-Edite os recursos em `src/api/<recurso>.rs`. O registro em `src/api/mod.rs`
-é mantido pela CLI. Para compartilhar o projeto, confira o caminho da dependência
-Arara em `Cargo.toml`. Com uma dependência Git privada, configure o acesso ao
-repositório também no ambiente de integração contínua.
+Edit the resource in `src/api/produto.rs`. The CLI maintains registration in `src/api/mod.rs`. Before sharing the project, check the dependency path in `Cargo.toml`. If you use a private Git dependency, grant the CI environment repository access.
 
-## Controllers, serviços e tenants
+## Export contracts and generate TypeScript SDKs
 
-Execute `cargo run --example controllers` com a porta 3000 livre para ver
-um controller isolado e a injeção de um serviço compartilhado e outro por
-requisição. Essa demonstração não abre o banco nem registra rotas na sua API.
-
-Com `ARARA_TENANTS=acme:loja_a,bravo:loja_b`, crie os schemas antes de migrar.
-Para usar `acme`, envie `X-Tenant-ID: acme` e atribua ao token o papel
-`tenant:acme`, além da permissão do recurso. O modo sem login fica indisponível
-quando há tenants. A cota por usuário, tenant e recurso pode ser ativada com
-`ARARA_RATE_LIMIT=60`, `ARARA_RATE_WINDOW_SECONDS=60` e Redis configurado.
-
-## Desenvolvimento e jobs
-
-`arara dev` recompila e reinicia o servidor durante o desenvolvimento. Aplique
-as migrations separadamente. Cada recurso também expõe `/ws` e `/events`
-sob a rota da coleção, por exemplo `/produtos/events`.
-
-Para testar fora de contêineres, exporte `ARARA_RABBITMQ_URL` e use
-`cargo run --features jobs --example jobs -- work`. Em outro terminal com
-a mesma configuração, execute `cargo run --features jobs --example jobs -- publish acme 123`.
-O consumidor de exemplo valida o identificador e registra o processamento.
-Adapte a tarefa em `examples/jobs.rs` antes de usá-la em produção.
-
-## Docker Compose
-
-Use Docker com BuildKit e Compose v2.17 ou posterior. O build usa uma cópia
-local do framework, inclusive quando o manifesto aponta para uma tag Git.
-Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 1.0.
-O padrão é `../arara`. Use um realm do Keycloak acessível por HTTPS dentro
-dos contêineres. O modo sem autenticação fica desativado no Compose.
-
-No primeiro uso, a partir desta pasta, gere senhas locais e únicas. Troque o
-emissor do exemplo pelo URL real. O comando recusa substituir um `.env`
-existente. Se já tiver esse arquivo, inclua nele as variáveis que faltam.
-
-@DOCKER@
-
-```sh
-docker compose --profile jobs config --quiet
-docker compose --profile jobs build
-docker compose run --rm api plan
-# Revise o plano antes de executar a próxima etapa.
-docker compose run --rm api migrate
-docker compose --profile jobs up -d
-docker compose --profile jobs run --rm worker publish acme 123
-docker compose --profile jobs logs worker
-```
-
-Apenas a API é publicada no host em `127.0.0.1:3000`. Redis atende ao
-cache e ao limite padrão de 60 requisições por minuto. O perfil `jobs` ativa
-RabbitMQ e o worker. Use `docker compose --profile jobs down` para parar os
-serviços preservando os volumes. Mantenha as credenciais usadas na criação
-dos volumes. Alterar somente o `.env` não faz rotação de senhas.
-
-## Painel e telemetria
-
-Acesse `/admin` com `ARARA_ADMIN=1` e um access token do cliente configurado.
-O papel de cliente `arara:admin:read` libera a consulta. O papel
-`arara:admin:write` também permite pausar e retomar tarefas da instância.
-O modo local sem autenticação é incompatível com o painel. Para exercitar
-o Cron, use `ARARA_DB_CHECK_CRON='*/5 * * * *'`. A cada cinco minutos em
-UTC, o servidor abre e desfaz uma transação vazia.
-
-Configure `ARARA_METRICS_TOKEN` com um segredo aleatório exclusivo para
-habilitar `/metrics`. Use `ARARA_OTLP_ENDPOINT` com o caminho `/v1/traces`
-para exportar spans. Para a distribuição do CRUD via Redis Pub/Sub, defina
-`ARARA_EVENT_BUS_URL` e um `ARARA_EVENT_BUS_PREFIX` exclusivo por ambiente
-e aplicação. Os tickets WebSocket e SSE continuam locais à réplica.
-
-Os exemplos `macros`, `cron`, `discovery`, `events` e `admin` ficam na pasta
-`examples`. Para iniciar o catálogo isolado, configure `ARARA_ADMIN_TOKEN`
-com um segredo temporário de 32 bytes em hexadecimal, execute
-`cargo run --example admin` e abra http://127.0.0.1:3107/admin. A API
-gerada aceita apenas Keycloak para o painel em `/admin`.
-
-## Plataforma 1.0
-
-A feature `platform` vem habilitada. Em Linux, instale compiladores C e C++,
-Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
-Para compilar a API sem os módulos da plataforma, use
-`cargo build --no-default-features`. O servidor ativa cada integração
-somente quando configurada. Consulte os [guias da versão](https://github.com/maquineh/arara/tree/v1.0.0/docs).
-
-- `cargo run --example gateway` inicia uma demonstração em `127.0.0.1:3108`.
-  Configure `ARARA_SERVICES` e `ARARA_GATEWAY_ROUTES` para suas rotas.
-- `cargo run --example grpc` testa servidor e cliente locais. Para `serve`,
-  defina `ARARA_GRPC_BIND` e `ARARA_GRPC_TOKEN`. Fora de loopback,
-  configure também `ARARA_GRPC_CERT` e `ARARA_GRPC_KEY`.
-- Para publicar as alterações do CRUD, configure `ARARA_OUTBOX=1` e
-  `ARARA_DURABLE_BACKEND=rabbitmq` com `ARARA_RABBITMQ_URL` ou use `kafka`
-  com `ARARA_KAFKA_BROKERS`. Mantenha a Outbox ativada durante `plan`,
-  `migrate` e `serve`. Com Compose e RabbitMQ local, inicie o broker com
-  `docker compose --profile events up -d --wait rabbitmq`.
-- `ARARA_SAGA_PATH` aponta para um diário SQLite persistente por instância.
-  Teste a recuperação com `cargo run --example saga -- pendente` e
-  `cargo run --example saga -- retomar` usando o mesmo arquivo.
-- A aba **Operações** do Admin acompanha as integrações. O reenvio das
-  falhas definitivas da Outbox abrange todos os tenants e exige confirmação
-  e os papéis `arara:admin:write` e `arara:outbox:retry`.
-
-O servidor expõe `/health/live` e `/health/ready`. Em `deploy/`, escolha
-o chart `helm/arara` ou os manifestos de `kubernetes/`. Configure a imagem,
-o Keycloak e os Secrets de execução e migração. Revise o SQL do Job de
-planejamento antes de liberar o Job de migração. O Compose básico não
-monta certificados gRPC nem o diretório do diário. Consulte o [guia de
-implantação](https://github.com/maquineh/arara/blob/v1.0.0/docs/kubernetes.md).
-
-## Integrações da plataforma
-
-Use Rust 1.89 ou posterior. Para ativar o diário de sagas compartilhado, exporte
-`ARARA_SAGA_SQL=1` e deixe `ARARA_SAGA_PATH` ausente. O schema opcional
-`ARARA_SAGA_SCHEMA` deve existir. Com `ARARA_EVENT_STORE=1`, o servidor
-registra `Inject<EventStores>` para CQRS e Event Sourcing. Execute `plan` e
-`migrate` antes de `serve` com as mesmas opções. O CRUD continua independente
-dos agregados de domínio.
-
-- `ARARA_GRAPHQL=1` ativa a leitura dos recursos em `POST /graphql` com as
-  permissões do CRUD. Veja também `cargo run --example graphql`.
-- `cargo run --example policies` demonstra flags e retentativas. As variáveis
-  `ARARA_FLAGS` e `ARARA_RESILIENCE` aceitam os objetos JSON do modelo de ambiente.
-- `ARARA_ADMIN_CLUSTER=1` exige `ARARA_ADMIN=1`, Keycloak e `ARARA_REDIS_URL`.
-  Use o mesmo `ARARA_ADMIN_CLUSTER_PREFIX` por ambiente e um `ARARA_INSTANCE_ID`
-  diferente por processo ou deixe o identificador automático.
-- O [guia de malha de serviços](https://github.com/maquineh/arara/blob/v1.0.0/docs/mesh.md)
-  cobre Istio, o certificado do cliente gRPC e as credenciais mTLS usadas
-  nas chamadas HTTP de saída. O chart em `deploy/helm/arara` possui as opções
-  `mesh`, `saga.sql` e `eventStore.enabled`.
-
-## Contratos e SDKs em TypeScript
-
-A exportação funciona sem conexão ao banco, Vault, Keycloak ou Redis. Mantenha a configuração pública de tenants, limite e autenticação igual à do servidor.
+Export works without connecting to the database, Vault, Keycloak or Redis. Match the server's public tenant, rate limit and authentication settings.
 
 ```sh
 cargo run -- export openapi > openapi.json
@@ -178,4 +39,70 @@ arara sdk openapi --input openapi.json --out rest.ts
 arara sdk graphql --input schema.graphql --out graphql.ts
 ```
 
-Ative `ARARA_PORTAL=1` para disponibilizar o portal público em `/portal`. Com `ARARA_GRAPHQL=1` o portal inclui o SDL. Para a trilha transacional use `ARARA_AUDIT=1` em plan, migrate e serve, com `ARARA_AUDIT_KEY` de pelo menos 32 bytes ao servir. O bootstrap de segredos é ativado por `ARARA_VAULT_PATH` antes do início do Tokio. Veja o modelo de ambiente e os guias da versão 1.0.
+Set `ARARA_PORTAL=1` to serve the developer portal at `/portal`. Anyone who can reach it can read the contracts. Enable `ARARA_GRAPHQL=1` to include the GraphQL schema and allow read queries at `POST /graphql` with the same role checks as REST.
+
+## Controllers, services and tenants
+
+Run `cargo run --example controllers` with port 3000 available to try a controller with shared and request-scoped dependencies. This separate example opens no database connections and registers no routes in your API.
+
+For `ARARA_TENANTS=acme:loja_a,bravo:loja_b`, create the schemas before migrating. Send `X-Tenant-ID: acme` and grant the token `tenant:acme` in addition to the resource permission. Tenants require authentication. To limit requests per user, tenant and resource, configure Redis, `ARARA_RATE_LIMIT=60` and `ARARA_RATE_WINDOW_SECONDS=60`.
+
+## Development and jobs
+
+`arara dev` rebuilds and restarts the server as you work. Apply migrations separately. Each collection exposes WebSocket and SSE endpoints under its path, such as `/produtos/ws` and `/produtos/events`.
+
+To test jobs outside containers, set `ARARA_RABBITMQ_URL` and run `cargo run --features jobs --example jobs -- work`. In another terminal with the same settings, run `cargo run --features jobs --example jobs -- publish acme 123`. The example worker validates the ID and logs processing. Adapt `examples/jobs.rs` before using it in production.
+
+## Docker Compose
+
+Use Docker with BuildKit and Compose v2.17 or later. The build needs a local checkout of Arara 1.0, even when the Cargo manifest points to a Git tag. Set `ARARA_CONTEXT` if the framework is outside the default `../arara` directory. The containers need HTTPS access to a Keycloak realm. Compose requires authentication.
+
+On first use, generate unique local passwords in this directory. Replace the example issuer with the actual realm URL. The following script refuses to overwrite an existing `.env`. If you have one, add the missing variables manually.
+
+@DOCKER@
+
+```sh
+docker compose --profile jobs config --quiet
+docker compose --profile jobs build
+docker compose run --rm api plan
+# Review the plan before proceeding.
+docker compose run --rm api migrate
+docker compose --profile jobs up -d
+docker compose --profile jobs run --rm worker publish acme 123
+docker compose --profile jobs logs worker
+```
+
+Only the API listens on the host, at `127.0.0.1:3000`. Redis handles caching and the default limit of 60 requests per minute. The `jobs` profile enables RabbitMQ and the worker. Run `docker compose --profile jobs down` to stop services and retain the volumes. Keep the credentials used to initialize the volumes. Editing `.env` alone does not rotate passwords.
+
+## Audit and secrets
+
+Set `ARARA_AUDIT=1` for `plan`, `migrate` and `serve` to record CRUD changes in the same transaction. Supply a random `ARARA_AUDIT_KEY` of at least 32 bytes when serving. Use the same key across replicas in an environment.
+
+To load secrets from Vault KV v2 before Tokio starts, set `ARARA_VAULT_ADDR`, `ARARA_VAULT_PATH` and the authentication method. See the [Vault guide](https://github.com/maquineh/arara/blob/main/docs/vault.md) for token files, Kubernetes login and required keys.
+
+## Admin and telemetry
+
+Set `ARARA_ADMIN=1` and use a Keycloak access token for the configured client at `/admin`. The `arara:admin:read` client role grants read access. The `arara:admin:write` role also permits pausing and resuming jobs on this instance. The dashboard requires authentication. To try Cron, set `ARARA_DB_CHECK_CRON='*/5 * * * *'`. Every five minutes in UTC, the server opens and rolls back an empty transaction.
+
+Use a dedicated random `ARARA_METRICS_TOKEN` for `/metrics`. Set `ARARA_OTLP_ENDPOINT` with the `/v1/traces` path to export spans. For CRUD events over Redis Pub/Sub, configure `ARARA_EVENT_BUS_URL` and a unique `ARARA_EVENT_BUS_PREFIX` per application and environment. WebSocket and SSE tickets remain local to each replica.
+
+To see a standalone dashboard, set `ARARA_ADMIN_TOKEN` to a temporary 32-byte secret encoded as hex, run `cargo run --example admin` and open [the local dashboard](http://127.0.0.1:3107/admin). The generated API itself accepts only Keycloak for `/admin`. Other examples include `macros`, `cron`, `discovery` and `events`.
+
+## Platform integrations
+
+Use Rust 1.89 or later. The `platform` feature is enabled by default. On Linux install C and C++ compilers, Make, pkg-config, and development packages for OpenSSL and zlib. Use `cargo build --no-default-features` to omit the platform modules. Configure each integration separately. The [documentation](https://github.com/maquineh/arara/tree/main/docs) covers setup and examples.
+
+- Run `cargo run --example gateway` for a demo at `127.0.0.1:3108`. Configure `ARARA_SERVICES` and `ARARA_GATEWAY_ROUTES` for your routes.
+- Run `cargo run --example grpc` for a local client and server. For `serve`, set `ARARA_GRPC_BIND` and `ARARA_GRPC_TOKEN`. Outside loopback, also configure `ARARA_GRPC_CERT` and `ARARA_GRPC_KEY`.
+- To publish CRUD changes, set `ARARA_OUTBOX=1` during `plan`, `migrate` and `serve`. Select `ARARA_DURABLE_BACKEND=rabbitmq` with `ARARA_RABBITMQ_URL` or `kafka` with `ARARA_KAFKA_BROKERS`. With local RabbitMQ, run `docker compose --profile events up -d --wait rabbitmq`.
+- For a per-instance SQLite journal, set `ARARA_SAGA_PATH`. Run `cargo run --example saga -- pendente` and then `cargo run --example saga -- retomar` with the same file.
+- For a shared SQL journal, set `ARARA_SAGA_SQL=1` and unset `ARARA_SAGA_PATH`. Create the optional `ARARA_SAGA_SCHEMA` first. Set `ARARA_EVENT_STORE=1` for `Inject<EventStores>`, CQRS and event sourcing. Use the same options for `plan`, `migrate` and `serve`. The generated CRUD resources remain independent of domain aggregates.
+- Run `cargo run --example graphql` for GraphQL or `cargo run --example policies` for feature flags and retries. See the JSON configuration for `ARARA_FLAGS` and `ARARA_RESILIENCE` in the environment template.
+- The Admin **Operações** tab shows integrations. Retrying terminal Outbox failures covers all tenants and requires confirmation, `arara:admin:write` and `arara:outbox:retry`.
+- For `ARARA_ADMIN_CLUSTER=1`, enable Admin and configure Keycloak and `ARARA_REDIS_URL`. Share `ARARA_ADMIN_CLUSTER_PREFIX` within the environment and set a unique `ARARA_INSTANCE_ID` per process or let the server generate one.
+
+## Deployment
+
+The server exposes `/health/live` and `/health/ready`. Choose the `deploy/helm/arara` chart or the manifests in `deploy/kubernetes/`. Configure the image, Keycloak and separate runtime and migration Secrets. Review the planning Job's SQL before starting the migration Job. The default Compose configuration does not mount gRPC certificates or the journal directory.
+
+See the [deployment guide](https://github.com/maquineh/arara/blob/main/docs/kubernetes.md) and the [service mesh guide](https://github.com/maquineh/arara/blob/main/docs/mesh.md) for Istio, gRPC client certificates and outbound HTTP mTLS. The Helm chart includes `mesh`, `saga.sql` and `eventStore.enabled`.

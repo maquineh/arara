@@ -1,56 +1,58 @@
-# PostgreSQL e Oracle
+# PostgreSQL and Oracle
 
-Os dois providers usam SQL parametrizado, pools independentes e transações locais. Ative só as features necessárias. Crie cada pool durante a inicialização e compartilhe o handle com `clone()` nas rotas. A inicialização verifica a conexão com `ping()`.
+**English** · [Português (Brasil)](pt-BR/bancos.md) · [All guides](README.md)
 
-| Operação | PostgreSQL | Oracle |
+Both providers use parameterized SQL, independent connection pools and local transactions. Enable only the features you need. Create each pool at startup and share its handle with routes using `clone()`. Initialization checks the connection with `ping()`.
+
+| Operation | PostgreSQL | Oracle |
 |---|---|---|
-| Inicializar | `Postgres::from_env().await?` | `Oracle::from_env().await?` |
-| Consultar | `db.query_one(sql, &[&id]).await?` | `db.read(move \|c\| c.query_one::<String>(sql, &[&id])).await?` |
-| Vincular valores | `$1`, `$2` | `:1`, `:2` ou nomes em `execute_named` |
-| Transação | Closure assíncrona | Closure síncrona em `spawn_blocking` |
-| Diagnóstico | SQLSTATE em `DbError::Postgres` | Códigos OCI e DPI em `DbError::Oracle` |
+| Initialize | `Postgres::from_env().await?` | `Oracle::from_env().await?` |
+| Query | `db.query_one(sql, &[&id]).await?` | `db.read(move \|c\| c.query_one::<String>(sql, &[&id])).await?` |
+| Bind values | `$1`, `$2` | `:1`, `:2` or names in `execute_named` |
+| Transaction | Async closure | Synchronous closure in `spawn_blocking` |
+| Diagnostics | SQLSTATE in `DbError::Postgres` | OCI and DPI codes in `DbError::Oracle` |
 
-## Primeira execução
+## First run
 
-Injete as variáveis no processo pelo gerenciador de segredos do ambiente. Os exemplos abaixo usam nomes fictícios. Proteja as credenciais da URL do PostgreSQL com codificação percentual para os caracteres reservados. Evite registrar a URL, a senha e os valores vinculados às consultas.
+Use your environment's secret manager to inject variables into the process. The examples use fictitious names. Percent-encode reserved characters in the credentials in the PostgreSQL URL. Keep the URL, password and bound query values out of logs.
 
-**PostgreSQL.** Configure `ARARA_POSTGRES_URL` no formato `postgresql://usuario:senha@db.example:5432/app?sslmode=require`. No Linux, a compilação do TLS nativo costuma exigir os pacotes `libssl-dev` e `pkg-config`. Quando houver uma CA privada, indique o caminho de um certificado PEM em `ARARA_POSTGRES_CA`.
+**PostgreSQL.** Set `ARARA_POSTGRES_URL` using the format `postgresql://usuario:senha@db.example:5432/app?sslmode=require`. On Linux, building with native TLS usually requires `libssl-dev` and `pkg-config`. If you use a private CA, set `ARARA_POSTGRES_CA` to the path of a PEM certificate.
 
 ```sh
 cargo run --locked --features postgres --example postgres
-# Em outro terminal
+# In another terminal
 curl http://127.0.0.1:3101/dobro/21
 ```
 
-O provider eleva `sslmode=prefer` para `require` e usa a validação da cadeia e do nome pelo TLS nativo. A opção explícita `sslmode=disable` só é aceita em IP de loopback ou socket Unix, sem CA adicional. Para um banco local de desenvolvimento use, por exemplo, `postgresql://usuario:senha@127.0.0.1:5432/app?sslmode=disable`. A configuração rejeita `hostaddr` para evitar a substituição do endereço validado. O pool executa a limpeza da sessão do Deadpool ao reutilizar uma conexão.
+The provider upgrades `sslmode=prefer` to `require` and uses native TLS to validate the certificate chain and hostname. Explicit `sslmode=disable` is accepted only for a loopback IP or Unix socket with no additional CA. For a local development database, you can use `postgresql://usuario:senha@127.0.0.1:5432/app?sslmode=disable`. The configuration rejects `hostaddr` to prevent overriding the validated address. The pool runs Deadpool's session cleanup when reusing a connection.
 
-**Oracle.** Instale o Oracle Client ou Instant Client Basic 19c ou posterior, da mesma arquitetura do executável. Ajuste a busca das bibliotecas nativas antes de iniciar o processo. O erro `DPI-1047` indica que o carregamento do cliente falhou. Defina `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` e `ARARA_ORACLE_DSN`. Use o nome de serviço, por exemplo `tcps://oracle.example:2484/APP_PDB`. Configure a confiança no certificado e o wallet exigido pela sua instalação no Oracle Net, apontando `TNS_ADMIN` para a pasta de configuração.
+**Oracle.** Install Oracle Client or Instant Client Basic 19c or later, matching the architecture of the executable. Set the native library search path before starting the process. Error `DPI-1047` means the client failed to load. Set `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` and `ARARA_ORACLE_DSN`. Use a service name, as in `tcps://oracle.example:2484/APP_PDB`. Configure certificate trust and any wallet your installation requires in Oracle Net. Point `TNS_ADMIN` to the configuration directory.
 
 ```sh
 cargo run --locked --features oracle --example oracle
-# Em outro terminal
+# In another terminal
 curl http://127.0.0.1:3102/dobro/21
 ```
 
-A DSN aceita um host DNS ou IPv4, porta explícita e serviço. O provider acrescenta os parâmetros de timeout e verificação de nome do certificado em TCPS. A única exceção para TCP simples é `tcp://127.0.0.1:1521/FREEPDB1` com a porta e o serviço do seu ambiente local. Esta versão não interpreta aliases TNS, listas de hosts, descritores completos ou parâmetros extras na DSN. Ao usar sessões reaproveitadas, evite alterar estado global com `ALTER SESSION`, pacotes com estado ou contextos de segurança persistentes entre requisições.
+The DSN accepts a DNS hostname or IPv4 address, an explicit port and a service name. The provider adds timeout parameters and, for TCPS, certificate name verification. The only plain TCP exception is `tcp://127.0.0.1:1521/FREEPDB1`. Adjust the port and service for your local environment. This version does not parse TNS aliases, host lists, full connect descriptors or additional DSN parameters. When reusing sessions, avoid carrying state across requests through `ALTER SESSION`, stateful packages or persistent security contexts.
 
-Cada exemplo responde `{"resultado":42}` para a chamada mostrada e dispensa tabelas prévias. Para compilar só a parte HTTP com os dois bancos, execute `cargo check --locked --no-default-features --features postgres,oracle`.
+Each example returns `{"resultado":42}` for the request shown and requires no existing tables. To check the HTTP layer with both database drivers, run `cargo check --locked --no-default-features --features postgres,oracle`.
 
-## Limites
+## Limits
 
-Escolha o prefixo `ARARA_POSTGRES_` ou `ARARA_ORACLE_` e acrescente os sufixos da tabela. Também é possível passar um `PoolOptions` diretamente a `connect`. Um pool por réplica com oito conexões pode consumir até quarenta conexões em cinco réplicas.
+Combine the `ARARA_POSTGRES_` or `ARARA_ORACLE_` prefix with the suffixes below. You can also pass `PoolOptions` directly to `connect`. Five replicas with one eight-connection pool each can use up to 40 connections.
 
-| Sufixo | Padrão | Aplicação |
+| Suffix | Default | Applies to |
 |---|---:|---|
-| `MAX_CONNECTIONS` | 8 | Limite de conexões por pool. No Oracle também limita o número de trabalhos bloqueantes admitidos. |
-| `WAIT_MS` | 5000 | Aquisição no PostgreSQL e fila do semáforo no Oracle. O Oracle também usa esse valor para o timeout de conexão, arredondado para segundos. |
-| `QUERY_MS` | 15000 | Comando e tempo ocioso dentro da transação no PostgreSQL. Cada ida e volta de rede no Oracle. |
+| `MAX_CONNECTIONS` | 8 | Maximum connections per pool. On Oracle, this also caps the number of concurrent blocking jobs. |
+| `WAIT_MS` | 5000 | Pool acquisition in PostgreSQL and the semaphore queue in Oracle. Oracle also uses this value for the connection timeout, rounded to seconds. |
+| `QUERY_MS` | 15000 | Statement execution and idle time within a transaction in PostgreSQL. Each network round trip in Oracle. |
 
-Os limites devem ser positivos. O Oracle pode fazer várias chamadas de rede na mesma consulta. Os limites individuais não representam o tempo total de uma requisição. Um cancelamento HTTP pode coincidir com um commit já iniciado. Em uma falha de comunicação, confira o resultado antes de repetir uma escrita ou use uma chave de idempotência.
+All limits must be positive. A single Oracle query can require multiple network calls. Individual limits do not cap total request time. HTTP cancellation can coincide with a commit already in progress. After a communication failure, check the outcome before retrying a write or use an idempotency key.
 
-## Escrita transacional
+## Transactional writes
 
-Os exemplos seguintes supõem uma tabela `produtos` com colunas inteiras `id` e `estoque`. O desconto usa uma condição atômica para evitar estoque negativo. A closure devolve `Err` quando não pode concluir a operação. O provider executa rollback nesse caso e commit em caso de sucesso.
+These examples assume a `produtos` table with integer columns `id` and `estoque`. The stock decrement uses an atomic condition to prevent negative inventory. The closure returns `Err` if it cannot complete the operation. The provider rolls back on error and commits on success.
 
 ```rust
 use arara::db::{DbError, DbResult, Postgres};
@@ -80,11 +82,11 @@ async fn baixar_ora(db: &Oracle, id: i32) -> DbResult<()> {
 }
 ```
 
-Use sempre a conexão da closure para os comandos da mesma transação. Propague os erros com `?`. O PostgreSQL também oferece `db.execute` para uma instrução isolada. No Oracle, mantenha DDL e PL/SQL que faz commit fora das unidades de trabalho com DML reversível. O método `read` abre uma transação Oracle somente leitura e finaliza com rollback.
+Use the connection supplied to the closure for every statement in the same transaction. Propagate errors with `?`. PostgreSQL also offers `db.execute` for a single statement. On Oracle, run DDL and any PL/SQL that commits separately from DML you may need to roll back. The `read` method opens a read-only Oracle transaction and ends it with a rollback.
 
-Use `query_opt` para zero ou uma linha, `query_one` para uma e `query` para várias. Como `query` carrega o resultado inteiro, aplique filtros e paginação no banco. Prefira `row.try_get(...)?` em PostgreSQL. No Oracle, solicite um tipo ou uma tupla, por exemplo `c.query::<(i32, String)>(sql, &[&id])`. Os parâmetros vinculados representam valores. Escolha identificadores SQL e ordenação a partir de uma lista fixa da aplicação.
+Use `query_opt` for zero or one row, `query_one` for exactly one row and `query` for multiple rows. Since `query` loads the entire result set, apply filters and pagination in the database. Prefer `row.try_get(...)?` in PostgreSQL. On Oracle, request a type or tuple, such as `c.query::<(i32, String)>(sql, &[&id])`. Bound parameters represent values. Select SQL identifiers and sort order from a fixed list maintained by the application.
 
-## Verificação
+## Verification
 
 ```sh
 cargo test --locked -p arara-db --all-features --lib
@@ -92,11 +94,11 @@ cargo test --locked --no-default-features --features postgres --test databases -
 cargo test --locked --no-default-features --features oracle --test databases -- --ignored oracle_live
 ```
 
-A primeira linha roda sem servidor. As demais usam as variáveis de conexão descritas acima. Execute somente em bancos de teste descartáveis, com permissão para criar e remover tabelas e, no Oracle, quota de tablespace. Cada teste de escrita gera uma tabela de nome aleatório e a remove ao concluir. Uma interrupção durante o teste pode deixar uma tabela `arara_t_*`. A verificação de limites no PostgreSQL chama `pg_sleep` e espera cancelamento pelo servidor.
+The first command runs without a server. The others use the connection variables described above. Run them only against disposable test databases with permission to create and drop tables and, on Oracle, a tablespace quota. Each write test creates a randomly named table and drops it on completion. An interrupted test may leave an `arara_t_*` table behind. The PostgreSQL timeout check calls `pg_sleep` and expects the server to cancel the query.
 
-## Referências
+## References
 
-- [Configuração do tokio-postgres](https://docs.rs/tokio-postgres/latest/tokio_postgres/config/struct.Config.html) e [TLS nativo](https://docs.rs/postgres-native-tls/latest/postgres_native_tls/).
-- [Reciclagem das conexões no Deadpool](https://docs.rs/deadpool-postgres/0.14.2/deadpool_postgres/enum.RecyclingMethod.html) e [limites de sessão do PostgreSQL](https://www.postgresql.org/docs/current/runtime-config-client.html).
-- [Cliente Oracle e ODPI-C](https://oracle.github.io/odpi/doc/installation.html), [Easy Connect Plus](https://docs.oracle.com/en/database/oracle/oracle-database/19/admqs/configuring-the-network-environment.html) e [TLS no Oracle 19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/dbseg/about-configuring-tls-oracle-database.html).
-- [Sessões e chamadas do driver Rust para Oracle](https://docs.rs/oracle/0.6.3/oracle/struct.Connection.html).
+- [tokio-postgres configuration](https://docs.rs/tokio-postgres/latest/tokio_postgres/config/struct.Config.html) and [native TLS](https://docs.rs/postgres-native-tls/latest/postgres_native_tls/).
+- [Connection recycling in Deadpool](https://docs.rs/deadpool-postgres/0.14.2/deadpool_postgres/enum.RecyclingMethod.html) and [PostgreSQL session limits](https://www.postgresql.org/docs/current/runtime-config-client.html).
+- [Oracle Client and ODPI-C](https://oracle.github.io/odpi/doc/installation.html), [Easy Connect Plus](https://docs.oracle.com/en/database/oracle/oracle-database/19/admqs/configuring-the-network-environment.html) and [TLS on Oracle 19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/dbseg/about-configuring-tls-oracle-database.html).
+- [Sessions and calls in the Rust driver for Oracle](https://docs.rs/oracle/0.6.3/oracle/struct.Connection.html).

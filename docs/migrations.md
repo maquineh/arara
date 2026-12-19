@@ -1,12 +1,14 @@
-# Migrations do Arara ORM
+# Arara ORM migrations
 
-O migrador executa versões explícitas, ordenadas por um inteiro positivo. Cada versão tem um nome, comandos de instalação (`up`) e comandos de reversão (`down`). O programa escolhe o SQL do dialeto. Nenhum comando é inferido de mudanças no modelo Rust.
+**English** · [Português (Brasil)](pt-BR/migrations.md) · [All guides](README.md)
 
-Para sincronizar campos opcionais ou criar tabelas a partir de modelos Rust, consulte o [AutoMigrate](automigrate.md). A CLI trabalha com os scripts de versões e os checksums do histórico. O AutoMigrate compara os modelos com o catálogo atual do banco.
+The migrator runs explicit versions in ascending order by positive integer. Each version has a name, statements to apply it (`up`), and statements to roll it back (`down`). The program selects the SQL for the database dialect. The migrator does not infer statements from Rust model changes.
 
-## Executar a CLI independente
+To synchronize optional fields or create tables from Rust models, see [AutoMigrate](automigrate.md). The CLI works with versioned scripts and checksums in the migration history. AutoMigrate compares models with the current database catalog.
 
-O binário `arara-migrate` faz parte de `arara-orm`. Use-o sem iniciar o servidor web. Configure as [variáveis de conexão](bancos.md) com uma conta de migração e execute os comandos na raiz do projeto. Para experimentar, use um banco descartável. O exemplo cria a tabela `livros` e o índice `ix_livros_autor`.
+## Run the standalone CLI
+
+The `arara-orm` package includes the `arara-migrate` binary. You can use it without starting the web server. Set the [connection variables](bancos.md) for a migration account and run the commands from the project root. Use a disposable database for this example, which creates the `livros` table and the `ix_livros_autor` index.
 
 ```sh
 cargo run --locked -p arara-orm --bin arara-migrate -- postgres ./migrations status
@@ -14,39 +16,39 @@ cargo run --locked -p arara-orm --bin arara-migrate -- postgres ./migrations up
 cargo run --locked -p arara-orm --bin arara-migrate -- postgres ./migrations status
 ```
 
-Após instalar as duas versões, o comando abaixo desfaz apenas o índice. Uma segunda reversão removeria a tabela e seus dados. Verifique o estado antes de reverter.
+After both versions are applied, the following command removes just the index. A second rollback would drop the table and its data. Check the current state before rolling back.
 
 ```sh
 cargo run --locked -p arara-orm --bin arara-migrate -- postgres ./migrations down 1
 ```
 
-Para usar Oracle, instale o Oracle Client, configure o serviço e habilite a feature correspondente. O comando de inspeção pode criar a tabela de histórico na primeira execução.
+To use Oracle, install Oracle Client, configure the service, and enable the corresponding feature. The status command may create the history table on its first run.
 
 ```sh
 cargo run --locked -p arara-orm --no-default-features --features oracle --bin arara-migrate -- oracle ./migrations status
 cargo run --locked -p arara-orm --no-default-features --features oracle --bin arara-migrate -- oracle ./migrations up
 ```
 
-Também é possível compilar um binário para os dois drivers com `cargo build --locked -p arara-orm --all-features --release --bin arara-migrate`. Consulte `arara-migrate --help`. A opção `down` exige uma quantidade explícita de passos. Use `ARARA_MIGRATIONS_TABLE` se precisar de um nome de histórico próprio. Uma execução inválida ou uma falha de banco devolve código de saída diferente de zero. O comando `status` imprime uma tabela com versão, estado, nome e checksum, inclusive quando detecta uma operação pendente de reconciliação.
+To build one binary for both drivers, run `cargo build --locked -p arara-orm --all-features --release --bin arara-migrate`. See `arara-migrate --help` for options. The `down` command requires an explicit step count. Set `ARARA_MIGRATIONS_TABLE` to customize the history table name. Invalid invocations and database failures return a nonzero exit code. The `status` command prints a table showing the version, state, name, and checksum even when an operation requires reconciliation.
 
-### Organização dos scripts
+### Organize migration scripts
 
-Passe o diretório pai dos dialetos à CLI. Ela acrescenta `postgres` ou `oracle`, conforme a opção escolhida. A tabela mostra arquivos incluídos no projeto.
+Pass the parent directory of the dialect directories to the CLI. It appends `postgres` or `oracle` according to the selected option. The project includes these files.
 
-| Caminho relativo | Função |
+| Relative path | Purpose |
 | --- | --- |
-| `migrations/postgres/001_livros/up/001.sql` | Cria a tabela PostgreSQL com chave de identidade |
-| `migrations/oracle/001_livros/up/001.sql` | Cria a tabela Oracle com chave de identidade |
-| `migrations/postgres/002_indice_autor/up/001.sql` | Instala o índice de autor |
-| `migrations/postgres/002_indice_autor/down/001.sql` | Remove o índice durante a reversão |
+| `migrations/postgres/001_livros/up/001.sql` | Creates the PostgreSQL table with an identity key |
+| `migrations/oracle/001_livros/up/001.sql` | Creates the Oracle table with an identity key |
+| `migrations/postgres/002_indice_autor/up/001.sql` | Creates the author index |
+| `migrations/postgres/002_indice_autor/down/001.sql` | Drops the index during rollback |
 
-Cada pasta de versão tem o formato `NNN_nome`, com nome composto por letras ASCII, números, sublinhados e hífens. Ela deve conter exatamente os subdiretórios `up` e `down`, ambos preenchidos. Cada arquivo é um único comando UTF-8 em `001.sql`, `002.sql` e assim por diante. O carregador recusa entradas extras, versões repetidas, links simbólicos dentro do plano e numeração inconsistente. Use números positivos com pelo menos três dígitos e largura uniforme por diretório. São permitidos saltos de versão.
+Each version directory follows the `NNN_nome` pattern. Names can contain ASCII letters, digits, underscores, and hyphens. Each version must contain exactly two nonempty subdirectories, `up` and `down`. Each file holds one UTF-8 statement. Name files `001.sql`, `002.sql`, and so on. The loader rejects extra entries, duplicate versions, symbolic links within the plan, and inconsistent numbering. Use positive numbers of at least three digits with the same width throughout each directory. Version numbers may have gaps.
 
-Os arquivos de cada direção rodam em ordem **crescente**. Se uma versão cria duas tabelas dependentes, seu primeiro arquivo de `down` deve remover a tabela dependente. O migrador inverte a ordem das versões ao reverter, preservando a ordem dos arquivos dentro de cada diretório. Use o mesmo diretório confiável e as mesmas quebras de linha em todas as instalações de um ambiente.
+Files run in **ascending order** in both directions. If one version creates two tables and one depends on the other, the first `down` file must drop the dependent table. During rollback, the migrator reverses the order of versions while preserving file order within each directory. Use the same trusted directory and line endings for every installation in an environment.
 
-## Definir e instalar pela API Rust
+## Define and apply migrations with the Rust API
 
-O exemplo usa o pacote `arara-orm` diretamente. Quando a aplicação importa o módulo integrado, substitua `arara_orm` por `arara::orm`.
+This example uses the `arara-orm` package directly. If your application imports the integrated module, replace `arara_orm` with `arara::orm`.
 
 ```rust
 use arara_orm::{
@@ -81,41 +83,41 @@ pub async fn instalar(db: &Database) -> Result<Vec<i64>> {
 }
 ```
 
-- `status(db)` cria a tabela de histórico se precisar e verifica o plano. Exige uma conexão com privilégios de migração. Não instala as tabelas de negócio.
-- `up(db)` aplica todas as versões pendentes, em ordem, e devolve os números executados. Uma nova chamada sem alterações devolve uma lista vazia.
-- `down(db, 1)` reverte só o índice do exemplo. `down(db, 2)`, se ambas as versões estiverem aplicadas, reverte o índice e em seguida remove a tabela **e seus dados**. Zero passos ou uma quantidade superior à instalada produzem erro antes de iniciar os scripts.
+- `status(db)` creates the history table if necessary and verifies the plan. It requires a connection with migration privileges and leaves application tables untouched.
+- `up(db)` applies all pending versions in order and returns the version numbers it ran. Calling it again without changes returns an empty list.
+- `down(db, 1)` removes only the index in this example. With both versions applied, `down(db, 2)` removes the index and then drops the table **and its data**. A step count of zero or a count greater than the number of installed versions returns an error before any scripts run.
 
-A tabela padrão é `arara_schema_migrations`. O método opcional `with_history` separa planos de aplicações diferentes no mesmo esquema. Escolha um nome SQL simples de até 30 bytes, começando com letra ASCII e contendo apenas letras ASCII, números e sublinhado. Use o mesmo nome em todas as execuções do plano.
+The default history table is `arara_schema_migrations`. Use the optional `with_history` method to separate migration plans for different applications in the same schema. Choose a simple SQL name of up to 30 bytes that begins with an ASCII letter and contains only ASCII letters, digits, and underscores. Use the same name every time you run the plan.
 
-Cada posição de `up` ou `down` representa **um comando completo**. Você pode usar `include_str!("001_create.sql")` para carregar o comando em tempo de compilação. O executor preserva ponto e vírgula dentro de textos e blocos. Para SQL simples no Oracle, omita o terminador do SQL*Plus. Para PL/SQL, use o bloco completo terminado por `END;`, sem a linha com barra.
+Each entry in `up` or `down` represents **one complete statement**. You can load a statement at compile time with `include_str!("001_create.sql")`. The executor preserves semicolons inside strings and blocks. Omit the SQL*Plus terminator for plain Oracle SQL. For PL/SQL, supply the entire block ending in `END;` and omit the line containing the slash.
 
-Aceite somente scripts de origem confiável revisados pela equipe. Deixe o controle da transação com o migrador. Existe uma verificação básica de comandos de transação no início do texto, sem análise completa do SQL. Use uma credencial de migração no processo de implantação, separada da credencial da aplicação, e selecione um esquema controlado. Revise backup e impacto nos dados antes de executar um `down`.
+Accept only trusted scripts reviewed by your team. Leave transaction control to the migrator. It performs a basic check for transaction commands at the beginning of the text without fully parsing the SQL. Use dedicated migration credentials during deployment, separate from application credentials, and select a controlled schema. Review your backup and the potential impact on data before running `down`.
 
-## Controle de divergência e concorrência
+## Drift detection and concurrency
 
-O histórico mantém a versão, o nome, o checksum SHA-256, a fase e a data da última alteração. O checksum inclui versão, nome, ordem e conteúdo exato dos comandos nas duas direções, inclusive quebras de linha. Padronize os arquivos SQL em UTF-8 com LF. O histórico instalado deve corresponder a um prefixo do plano, sem mudanças retroativas, versões desconhecidas ou lacunas. Para modificar uma versão já instalada, acrescente uma nova versão. Desfazer uma versão remove sua linha do histórico ativo. Guarde as evidências de implantação separadamente se precisar de auditoria histórica.
+The history records the version, name, SHA-256 checksum, phase, and last modification time. The checksum covers the version, name, order, and exact contents of statements in both directions, including line endings. Standardize SQL files on UTF-8 with LF line endings. Applied history must match a prefix of the plan, with no retroactive changes, unknown versions, or skipped entries. To change an installed version, add a new one. Rolling back a version removes its row from the active history. Keep deployment records separately if you need a historical audit trail.
 
-**PostgreSQL.** Um advisory lock transacional de chave fixa serializa os migradores do Arara no mesmo banco, incluindo a primeira criação do histórico. O lote inteiro de uma chamada roda em uma transação. Uma falha desfaz os comandos transacionais e as atualizações do histórico. Use o isolamento padrão `READ COMMITTED`. Operações que exigem execução fora de transação, como `CREATE INDEX CONCURRENTLY`, precisam de um processo separado.
+**PostgreSQL** uses a fixed-key transaction-level advisory lock to serialize Arara migrators in the same database, including initial creation of the history table. The entire batch for one call runs in a single transaction. A failure rolls back transactional statements and history updates. Use the default `READ COMMITTED` isolation level. Operations that must run outside a transaction, such as `CREATE INDEX CONCURRENTLY`, need a separate process.
 
-**Oracle.** O DDL pode confirmar alterações implicitamente. O migrador bloqueia a tabela de histórico por até cinco segundos de espera, confere o plano, grava `dirty_up` ou `dirty_down` e confirma essa reserva antes do script. Durante a execução, outra tentativa de alterar o esquema encontra a reserva e falha. Ao terminar, o migrador confirma `applied` ou remove a linha revertida. Entre versões, ele confere novamente o histórico sob bloqueio. Uma falha pode deixar versões anteriores confirmadas e uma versão parcial. Planeje uma única execução de implantação por vez.
+**Oracle** DDL can commit changes implicitly. The migrator waits up to five seconds for a lock on the history table, verifies the plan, writes `dirty_up` or `dirty_down`, and commits that reservation before running the script. Another migration attempt during execution finds the reservation and fails. On completion, the migrator commits the `applied` state or removes the rolled-back row. Between versions, it checks the history again under lock. A failure can leave previous versions committed and one version partially applied. Schedule one deployment at a time.
 
-| Estado | Interpretação | Ação |
+| State | Meaning | Action |
 | --- | --- | --- |
-| `Pending` | Versão sem registro no histórico | Aplicar com `up` |
-| `Applied` | Versão instalada e checksum conferido | Manter ou reverter em ordem inversa |
-| `DirtyUp` | Instalação em andamento ou interrompida | Conferir a execução e o esquema |
-| `DirtyDown` | Reversão em andamento ou interrompida | Conferir a execução e o esquema |
+| `Pending` | Version has no history entry | Apply with `up` |
+| `Applied` | Version installed and checksum verified | Keep it or roll back in reverse order |
+| `DirtyUp` | Installation in progress or interrupted | Check the running process and schema |
+| `DirtyDown` | Rollback in progress or interrupted | Check the running process and schema |
 
-## Recuperação de interrupção no Oracle
+## Recover from an interrupted Oracle migration
 
-1. Verifique se outra execução ainda está ativa. Só inicie a recuperação com os demais migradores parados.
-2. Confira `status(db)`, o histórico, os logs da implantação e o estado real dos objetos e dados de cada comando. Preserve uma cópia do histórico e do banco antes de intervir.
-3. Com o responsável pelo banco, conclua os comandos faltantes ou restaure o estado anterior. Se a versão estiver integralmente instalada, a fase esperada é `applied`. Se estiver integralmente revertida, o registro deve estar ausente. Corrija apenas a versão reconciliada, em operação controlada e auditada que confira versão, checksum e fase original.
-4. Verifique o plano novamente, teste o esquema e só então retome as implantações. A biblioteca não elimina reservas expiradas automaticamente, pois o tempo decorrido não indica quais comandos foram confirmados.
+1. Check whether another migration is still running. Start recovery only when all other migrators have stopped.
+2. Review `status(db)`, the history, the deployment logs, and the actual state of the objects and data affected by each statement. Back up the history and the database before intervening.
+3. Work with the database administrator to complete any missing statements or restore the previous state. A fully installed version should have phase `applied`. A fully rolled-back version should have no history entry. Correct only the reconciled version through a controlled, audited operation that checks the version, checksum, and original phase.
+4. Verify the plan again and test the schema before resuming deployments. The library leaves stale reservations in place because elapsed time cannot tell you which statements committed.
 
-## Testes
+## Tests
 
-Os comandos de integração usam as variáveis do [driver escolhido](bancos.md), exigem permissão de DDL e criam objetos temporários de teste com nomes exclusivos. Execute em um banco descartável. Uma interrupção pode deixar tabelas com prefixo `mig_h_` ou `mig_t_`.
+The integration commands use the [selected driver's variables](bancos.md), require DDL privileges, and create temporary test objects with unique names. Run them on a disposable database. An interruption can leave tables with the prefix `mig_h_` or `mig_t_`.
 
 ```sh
 cargo test --locked -p arara-orm --bin arara-migrate
@@ -125,10 +127,10 @@ ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --features postgres --test mig
 ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --no-default-features --features oracle --test migrations -- --ignored oracle_migrations
 ```
 
-O contrato inclui instalação, idempotência, detecção de alteração em `down`, reversão, reaplicação e falha proposital de DDL. O teste do PostgreSQL também executa duas instalações concorrentes. O teste Oracle confere a reserva persistente após erro e o bloqueio de novas tentativas.
+The tests cover installation, idempotency, detection of changes to `down`, rollback, reapplication, and an intentional DDL failure. The PostgreSQL test also runs two concurrent installations. The Oracle test checks that a reservation persists after an error and prevents further attempts.
 
-## Referências
+## References
 
-- [PostgreSQL, bloqueios consultivos](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS)
-- [Oracle 19c, COMMIT e DDL](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COMMIT.html)
-- [Oracle 19c, LOCK TABLE](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/LOCK-TABLE.html)
+- [PostgreSQL advisory locks](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS)
+- [Oracle 19c COMMIT and DDL](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COMMIT.html)
+- [Oracle 19c LOCK TABLE](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/LOCK-TABLE.html)

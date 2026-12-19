@@ -1,13 +1,15 @@
-# RBAC com Keycloak
+# Role-based access control with Keycloak
 
-A feature `keycloak` permite que a API valide access tokens JWT do Keycloak sem consultar o servidor a cada pedido. Ela funciona sozinha e também vem habilitada em `crud`. O login OIDC com sessão em cookie continua disponível pela feature `auth`. Uma sessão do navegador, por si só, não autoriza uma requisição Bearer.
+**English** · [Português (Brasil)](pt-BR/keycloak.md) · [All guides](README.md)
 
-## Configurar uma API
+The `keycloak` feature lets the API validate Keycloak JWT access tokens locally, without contacting the server on every request. You can enable it on its own or through `crud`. The `auth` feature also supports OIDC sign-in with a session cookie. A browser session alone does not authorize a Bearer request.
 
-1. Crie ou selecione o client OIDC da API no realm. Neste exemplo o client é `loja` e o realm é `comercio`.
-2. No client da API, crie papéis para cada operação. Atribua-os ao usuário, grupo ou conta de serviço. Restrinja os escopos do client solicitante aos papéis necessários.
-3. Confira no access token se o mapeamento de papéis do client entrega `resource_access.loja.roles`. Inclua `loja` na audience com o mapper **Audience** se ele ainda estiver ausente. Sem uma audience destinada à API, o token é rejeitado mesmo quando contém o papel.
-4. Configure o serviço com a URL exata do realm, igual ao valor de `iss`, sem barra no final. Em instalações com caminho de contexto, preserve o prefixo como `/auth`. Use HTTPS em produção. HTTP é aceito apenas para loopback.
+## Configure an API
+
+1. Create or select the API's OIDC client in the realm. This example uses the `loja` client in the `comercio` realm.
+2. Create a role for each operation on the API client. Assign the roles to a user, group or service account. Restrict the requesting client's scopes to the roles it needs.
+3. Check that the client role mapper populates `resource_access.loja.roles` in the access token. If `loja` is missing from the audience, add it with the **Audience** mapper. The API rejects tokens that lack its audience even if they carry the required role.
+4. Configure the service with the exact realm URL from `iss`, without a trailing slash. Keep any context path prefix, such as `/auth`. Use HTTPS in production. HTTP is accepted only on loopback.
 
 ```sh
 export ARARA_KEYCLOAK_ISSUER=https://sso.example.org/realms/comercio
@@ -17,31 +19,31 @@ unset ARARA_DEV_NO_AUTH
 cargo run -- serve
 ```
 
-O client ID é opcional e por padrão usa o valor de `ARARA_KEYCLOAK_AUDIENCE`. Se a audience da API for outra, informe ambos. O verificador usa a chave pública do realm e dispensa credenciais administrativas e client secret.
+The client ID is optional and defaults to `ARARA_KEYCLOAK_AUDIENCE`. If the API audience differs from the client ID, supply both. The verifier uses the realm's public key and requires neither administrative credentials nor a client secret.
 
-Para o recurso gerado em `/produtos`, distribua os papéis conforme a necessidade.
+For the generated `/produtos` resource, grant roles according to the operations each principal needs.
 
-| Método | Caminho | Papel no client |
+| Method | Path | Client role |
 | --- | --- | --- |
-| GET e HEAD | `/produtos` e `/produtos/{id}` | `produtos:read` |
+| GET and HEAD | `/produtos` and `/produtos/{id}` | `produtos:read` |
 | POST | `/produtos` | `produtos:write` |
 | PUT | `/produtos/{id}` | `produtos:write` |
 | DELETE | `/produtos/{id}` | `produtos:delete` |
 
-Os caminhos `/docs` e `/openapi.json` ficam públicos por padrão. Para catálogos internos, limite esses caminhos no proxy ou em um filtro global.
+The `/docs` and `/openapi.json` endpoints are public by default. For internal catalogs, restrict access at the proxy or in a global filter.
 
-Envie um access token obtido pela aplicação cliente. No Swagger UI, selecione **Authorize** e cole somente o valor do access token. Para um teste local com a variável `ACCESS_TOKEN` já preenchida, passe o cabeçalho pela entrada padrão do curl.
+Send an access token obtained by the client application. In Swagger UI, select **Authorize** and paste only the access token value. For a local test with `ACCESS_TOKEN` already set, pass the header to curl through standard input.
 
 ```sh
 printf 'Authorization: Bearer %s\n' "$ACCESS_TOKEN" |
   curl -i --header @- http://127.0.0.1:3000/produtos
 ```
 
-Sem token ou com token inválido, a API responde 401 com `WWW-Authenticate: Bearer`. Um token válido sem permissão produz 403. A indisponibilidade de chaves válidas do emissor produz 503. O corpo contém `erro` com uma mensagem genérica.
+A missing or invalid token produces a 401 response with `WWW-Authenticate: Bearer`. A valid token without permission produces 403. If no valid issuer keys are available, the API returns 503. The response body's `erro` field contains a generic message.
 
-Com [multi-tenancy](tenants.md), atribua também `tenant:<id>` no mesmo client. Para abrir uma assinatura WebSocket ou SSE, ou emitir o ticket, a API exige a mesma permissão de leitura do recurso. O stream acompanha a expiração do token.
+With [multi-tenancy](tenants.md), also assign `tenant:<id>` on the same client. Opening a WebSocket or SSE subscription and issuing a ticket both require the resource's read permission. The stream honors the token's expiration time.
 
-## Proteger uma rota própria
+## Protect a custom route
 
 ```rust
 use arara::{App, axum::Extension, keycloak::{Keycloak, Principal}};
@@ -57,24 +59,24 @@ let app = App::new()
     .mount("/auditoria", painel.into_router());
 ```
 
-O filtro `require` protege todas as rotas do subaplicativo. Nesse exemplo, `/auditoria/eu` exige `auditor` em `realm_access.roles` e `/health` permanece público. Sem o prefixo `realm:`, `require` e `authorize` consultam exclusivamente os papéis do client configurado. O CRUD usa `authorize_client`, que interpreta o nome inteiro como um papel literal do client.
+The `require` filter protects all routes in the subapplication. Here, `/auditoria/eu` requires `auditor` in `realm_access.roles` and `/health` remains public. Without the `realm:` prefix, `require` and `authorize` check only the configured client's roles. CRUD uses `authorize_client`, which treats the full name as a literal client role.
 
-Use o par `(issuer, sub)` para identificar o titular nos controles da aplicação. A autorização por papel cobre a operação. Regras de posse de um registro, escopo por órgão ou tenant devem ser aplicadas pela aplicação, inclusive ao escolher chaves de cache.
+Use the `(issuer, sub)` pair to identify the principal in your application's access controls. Role checks authorize an operation. Your application must enforce record ownership and organization or tenant boundaries, including when choosing cache keys.
 
-## Validação e rotação de chaves
+## Token validation and key rotation
 
-O verificador aceita tokens com assinatura RS256, `kid`, `typ` do payload igual a `Bearer`, emissor esperado, audience correspondente, sujeito não vazio e expiração futura. Verifica `nbf` quando presente, sem tolerância de relógio. Sincronize o relógio da API com o do emissor. O limite do token é 32 KiB, sujeito também aos limites de cabeçalhos do proxy e do servidor HTTP.
+The verifier requires an RS256 signature, a `kid`, a payload `typ` of `Bearer`, the expected issuer, a matching audience, a nonempty subject and an expiration time in the future. It checks `nbf` when present, with no clock skew allowance. Synchronize the API and issuer clocks. The maximum token size is 32 KiB, subject to any tighter header limits imposed by the proxy or HTTP server.
 
-A API busca o JWKS em `{issuer}/protocol/openid-connect/certs` com limite de 256 KiB e sem redirecionamentos. As chaves são guardadas por até cinco minutos em memória. Um `kid` novo permite recarregar o conjunto, respeitando um intervalo mínimo de cinco segundos entre consultas. Durante esse intervalo, o primeiro pedido com uma chave recém-introduzida pode retornar 401. Chaves expiradas não autorizam pedidos se a atualização falhar.
+The API fetches the JWKS from `{issuer}/protocol/openid-connect/certs` with a 256 KiB limit and no redirects. It caches keys in memory for up to five minutes. A new `kid` can trigger a refresh, with a minimum of five seconds between fetches. During that interval, the first request using a newly introduced key may receive 401. If the refresh fails, expired keys cannot authorize requests.
 
-A verificação local não consulta o estado da sessão no Keycloak. A revogação de uma sessão ou mudança de papéis pode levar até a expiração do access token para surtir efeito. Para reduzir essa janela, configure tokens de curta duração. Se o serviço exigir revogação imediata, adicione verificação de sessão ou introspecção antes de conceder acesso.
+Local verification does not check session state in Keycloak. Revoking a session or changing roles may take effect only when the access token expires. Configure short-lived tokens to reduce this window. If your service requires immediate revocation, add a session check or token introspection before granting access.
 
-## Verificar localmente
+## Local verification
 
 ```sh
 cargo test --locked -p arara --no-default-features --features keycloak --lib keycloak
 ```
 
-Os testes geram uma chave RSA efêmera e simulam o endpoint de certificados em loopback. Exercitam assinatura alterada, audience, emissor, expiração, papéis, rotação e falhas ao carregar chaves.
+The tests generate an ephemeral RSA key and simulate the certificate endpoint on loopback. They cover altered signatures, audience, issuer, expiration, roles, rotation and failures to load keys.
 
-Consulte as referências oficiais do Keycloak sobre [o endpoint de certificados](https://www.keycloak.org/securing-apps/oidc-layers), [a administração de papéis e escopos](https://www.keycloak.org/docs/latest/server_admin/) e [os mapeadores de protocolo](https://www.keycloak.org/admin-api/protocol-mappers).
+See the official Keycloak documentation on the [certificate endpoint](https://www.keycloak.org/securing-apps/oidc-layers), [role and scope administration](https://www.keycloak.org/docs/latest/server_admin/) and [protocol mappers](https://www.keycloak.org/admin-api/protocol-mappers).

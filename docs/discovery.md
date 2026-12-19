@@ -1,21 +1,23 @@
-# Descoberta de serviços e circuit breaker
+# Service discovery and circuit breakers
 
-A feature `discovery` fornece dois módulos. `arara::discovery` reúne destinos definidos pela aplicação e registros temporários no Redis. `arara::circuit` protege operações assíncronas, inclusive chamadas que usam um cliente próprio.
+**English** · [Português (Brasil)](pt-BR/discovery.md) · [All guides](README.md)
 
-A partir da v0.9, `Discovery::from_env` também lê as [políticas de resiliência](policies.md) e as [credenciais de cliente mTLS](mesh.md). Para configuração em Rust, use `with_resilience` e `with_mtls` antes de clonar o catálogo ou registrá-lo na aplicação.
+The `discovery` feature provides two modules. The `arara::discovery` module combines application-defined destinations with temporary registrations in Redis. The `arara::circuit` module protects asynchronous operations, including calls made with your own client.
 
-## Rodar o exemplo local
+Since v0.9, `Discovery::from_env` also reads [resilience policies](policies.md) and [mTLS client credentials](mesh.md). When configuring discovery in Rust, call `with_resilience` and `with_mtls` before cloning the catalog or registering it with the application.
 
-O [exemplo](../examples/discovery.rs) abre um catálogo com `GET /health` na porta 3101 e um gateway na porta 3100. Para testar sem Redis, use a configuração estática.
+## Run the local example
+
+The [example](../examples/discovery.rs) starts a catalog serving `GET /health` on port 3101 and a gateway on port 3100. To test without Redis, use the static configuration.
 
 ```sh
 ARARA_SERVICES=catalogo=http://127.0.0.1:3101 \
   cargo run --locked --no-default-features --features discovery --example discovery
 ```
 
-Em outro terminal, execute `curl -i http://127.0.0.1:3100/check`. O gateway responde **200** quando o catálogo responde com sucesso e **503** quando a consulta falha. Encerre com Ctrl+C.
+In another terminal, run `curl -i http://127.0.0.1:3100/check`. The gateway returns **200** when the catalog responds successfully and **503** when the request fails. Press Ctrl+C to stop.
 
-Para testar o registro dinâmico, use um Redis de desenvolvimento e rode o mesmo exemplo sem `ARARA_SERVICES`. O processo anuncia o catálogo e renova sua inscrição enquanto está ativo.
+To test dynamic registration, use a development Redis instance and run the same example with `ARARA_SERVICES` unset. The process advertises the catalog and renews its registration while it runs.
 
 ```sh
 ARARA_DISCOVERY_URL=redis://127.0.0.1:6379/0 \
@@ -26,17 +28,17 @@ ARARA_SERVICE_TTL_SECONDS=15 \
   cargo run --locked --no-default-features --features discovery --example discovery
 ```
 
-## Integrar com a aplicação
+## Integrate with your application
 
-Nas APIs geradas, o comando `serve` já carrega as variáveis abaixo. Ele registra a descoberta na injeção de dependências, compartilha a mesma instância com o Arara Admin quando habilitado e encerra o registro ao receber o sinal de saída. Para habilitar o código cliente em um handler próprio, injete `Inject<Discovery>` nessa aplicação.
+In generated APIs, `serve` loads the variables below, registers discovery for dependency injection, shares the instance with Arara Admin when enabled, and cancels the registration on shutdown. To use the discovery client in a custom handler, inject `Inject<Discovery>`.
 
-Construa uma única instância de `Discovery` e compartilhe seus clones. A configuração é lida por `Discovery::from_env()?`. Sem fontes de descoberta, um aplicativo que não anuncia serviço recebe `None`. Consumidores só precisam das fontes. Para publicar a própria instância, configure nome e URL e conserve o handle de registro.
+Construct one `Discovery` instance and share its clones. The call to `Discovery::from_env()?` reads the configuration. An application that advertises no service and has no discovery sources receives `None`. Consumers need only the sources. To advertise your own instance, configure its name and URL and keep the registration handle alive.
 
 ```rust
 use arara::{App, discovery::Discovery};
 
 async fn serve(app: App) -> Result<(), Box<dyn std::error::Error>> {
-    let discovery = Discovery::from_env()?.ok_or("configure a descoberta")?;
+    let discovery = Discovery::from_env()?.ok_or("configure service discovery")?;
     let registration = discovery.start_registration_from_env().await?;
     let result = app.service(discovery).run("127.0.0.1:3000").await;
     if let Some(registration) = registration {
@@ -47,26 +49,30 @@ async fn serve(app: App) -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Nos handlers, extraia `d: Inject<Discovery>`. A chamada `d.get("catalogo", "/health").await` seleciona a próxima origem e aplica o circuito. `lookup("catalogo")` retorna as origens únicas em ordem estável. `resolve("catalogo")` avança a rotação sem fazer HTTP. Os clones compartilham a rotação e o estado do circuito por serviço no mesmo processo. O [exemplo](../examples/discovery.rs) mostra como aguardar Ctrl+C para encerrar o registro.
+In handlers, extract `d: Inject<Discovery>`. The call `d.get("catalogo", "/health").await` selects the next origin and applies the circuit breaker. Use `lookup("catalogo")` to list unique origins in a stable order. Use `resolve("catalogo")` to advance the rotation without an HTTP request. Within a process, clones share each service's rotation and circuit breaker state. The [example](../examples/discovery.rs) shows how to wait for Ctrl+C before unregistering.
 
-| Variável | Uso |
+| Variable | Usage |
 | --- | --- |
-| `ARARA_SERVICES` | Pares separados por vírgulas. Repita o nome para distribuir chamadas, como em `catalogo=https://a.example,catalogo=https://b.example`. |
-| `ARARA_DISCOVERY_URL` | Conexão Redis dedicada à descoberta. Obrigatória para anunciar serviços. |
-| `ARARA_DISCOVERY_PREFIX` | Prefixo padrão `arara`. As réplicas de um ambiente devem usar o mesmo prefixo e banco lógico. |
-| `ARARA_SERVICE_NAME` | Até 63 caracteres ASCII. Comece com letra ou dígito. Também são aceitos ponto, hífen e sublinhado nas posições seguintes. |
-| `ARARA_SERVICE_URL` | Origem HTTPS, sem credenciais, caminho, query ou fragmento. HTTP é aceito em loopback e localhost para desenvolvimento. |
-| `ARARA_SERVICE_TTL_SECONDS` | Validade de 1 a 3600 segundos. Padrão de 30 segundos. |
+| `ARARA_SERVICES` | Comma-separated pairs. Repeat a name to distribute calls, as in `catalogo=https://a.example,catalogo=https://b.example`. |
+| `ARARA_DISCOVERY_URL` | Dedicated Redis connection for discovery. Required to advertise services. |
+| `ARARA_DISCOVERY_PREFIX` | Defaults to `arara`. Replicas in the same environment must use the same prefix and logical database. |
+| `ARARA_SERVICE_NAME` | Up to 63 ASCII characters. Start with a letter or digit. Subsequent characters may also include periods, hyphens, and underscores. |
+| `ARARA_SERVICE_URL` | HTTPS origin without credentials, path, query, or fragment. HTTP is allowed on loopback and localhost for development. |
+| `ARARA_SERVICE_TTL_SECONDS` | Registration lifetime from 1 to 3,600 seconds. Defaults to 30 seconds. |
 
-Para controle manual, chame `d.register(nome, origem, 30).await?`, depois `lease.renew().await?` e `lease.remove().await?`. A renovação manual de uma inscrição vencida devolve `Error::Expired`. Para renovação automática, use `lease.heartbeat()`. O worker tenta renovar a cada terço do TTL e volta a publicar após perda da inscrição. Descartar o handle interrompe a renovação. Uma saída abrupta deixa a inscrição visível até vencer. Uma origem fixa permanece disponível mesmo quando o registro dinâmico da mesma origem expira.
+For manual control, call `d.register(nome, origem, 30).await?`, then `lease.renew().await?` and `lease.remove().await?`. Manually renewing an expired lease returns `Error::Expired`.
 
-## Falhas e recuperação
+For automatic renewal, call `lease.heartbeat()`. The worker attempts renewal every third of the TTL and registers again if the lease is lost. Dropping the handle stops renewal. After an abrupt exit, the registration stays visible until it expires. A static origin remains available even when a dynamic registration for the same origin expires.
 
-O circuito padrão abre após três erros consecutivos. Durante 15 segundos, recusa a operação. Depois admite uma única sonda. Um sucesso fecha o circuito. Falha, timeout ou cancelamento da sonda iniciam nova espera. Respostas atrasadas de antes da abertura não alteram o estado atual. O painel pode consultar `d.snapshot().await?` para obter nome, número de origens, estado (`closed`, `open` ou `half_open`) e total de falhas por serviço ativo. A lista omite URLs.
+## Failures and recovery
 
-O GET tem prazo padrão de três segundos, incluindo a leitura do corpo, e limite de 1 MiB. Erros de transporte, prazo excedido e HTTP 5xx contam como falhas. Respostas 4xx são devolvidas ao chamador. Um corpo muito grande produz `Error::BodyLimit` sem penalizar o circuito. O cliente não segue redirecionamentos nem usa proxies do ambiente.
+The default circuit breaker opens after three consecutive failures. It rejects calls for 15 seconds, then allows a single probe. A successful probe closes the circuit. A failed, timed-out, or canceled probe restarts the waiting period. Late responses from calls made before the circuit opened cannot change its current state.
 
-Para alterar os limites, passe a política para `Discovery::new`. Para operações independentes, mantenha um `CircuitBreaker` por dependência e chame `breaker.call(|| minha_operacao()).await`. A operação deve ser assíncrona e retornar `Result`. Apenas `Err` e timeout contam como falha. Cancelar a espera local não reverte efeitos no servidor.
+The dashboard can call `d.snapshot().await?` to retrieve the name, origin count, state (`closed`, `open`, or `half_open`), and total failures for each active service. The list omits URLs.
+
+GET requests have a default three-second deadline, including the body read, and a 1 MiB body limit. Transport errors, timeouts, and HTTP 5xx responses count as failures. The caller receives 4xx responses directly. An oversized body returns `Error::BodyLimit` without penalizing the circuit. The client ignores environment proxies and never follows redirects.
+
+To change the limits, pass a policy to `Discovery::new`. For independent operations, maintain one `CircuitBreaker` per dependency and call `breaker.call(|| minha_operacao()).await`. The operation must be asynchronous and return a `Result`. Only `Err` and timeouts count as failures. Canceling the local wait does not reverse server-side effects.
 
 ```rust
 use arara::{circuit::CircuitPolicy, discovery::Discovery};
@@ -76,13 +82,13 @@ let policy = CircuitPolicy::new(5, Duration::from_secs(10), Duration::from_secs(
 let d = Discovery::new(None, "loja", Some("catalogo=https://api.example"), policy)?;
 ```
 
-## Operação do registro
+## Operate the registry
 
-Cada consulta dinâmica lê as inscrições ativas do Redis. O script Lua usa o relógio do servidor e remove inscrições vencidas antes de consultar ou atualizar o conjunto ordenado `<prefixo>:discovery:v1`. O limite é de 1024 inscrições por prefixo. Registros simultâneos da mesma origem têm identificadores independentes. Erro do Redis ou prazo de 500 ms excedido interrompe a consulta, inclusive na configuração mista. Esse erro não entra na contagem do serviço de destino.
+Every dynamic lookup reads active registrations from Redis. A Lua script uses the server clock and removes expired leases before reading or updating the sorted set `<prefixo>:discovery:v1`. Each prefix supports up to 1,024 registrations. Simultaneous registrations for the same origin have independent IDs. A Redis error or a timeout after 500 ms aborts the lookup, even in a mixed configuration. This failure does not count against the target service.
 
-Restrinja a escrita no registro aos processos confiáveis. Para conexões remotas use `rediss://` e controle o tráfego de saída. As credenciais devem vir de um gerenciador de segredos. O script requer `EVAL`, `TIME`, `ZREMRANGEBYSCORE`, `ZRANGE`, `ZREM`, `ZSCORE`, `ZCARD`, `ZADD` e `PEXPIREAT`. Defina nomes e caminhos no código ou em configuração confiável. Não aceite destinos enviados por clientes HTTP.
+Restrict registry writes to trusted processes. Use `rediss://` for remote connections and control outbound traffic. Retrieve credentials from a secrets manager. The script requires `EVAL`, `TIME`, `ZREMRANGEBYSCORE`, `ZRANGE`, `ZREM`, `ZSCORE`, `ZCARD`, `ZADD`, and `PEXPIREAT`. Define names and paths in code or trusted configuration. Never accept destinations supplied by HTTP clients.
 
-Para verificar expiração, renovação automática, remoção e isolamento entre prefixos em um Redis descartável, execute o teste de integração.
+Run the integration test against a disposable Redis instance to check expiration, automatic renewal, removal, and isolation between prefixes.
 
 ```sh
 ARARA_REDIS_TEST_URL=redis://127.0.0.1:6379/0 \

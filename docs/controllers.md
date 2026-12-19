@@ -1,30 +1,32 @@
-# Injeção de dependências, controllers e serviços
+# Dependency injection, controllers, and services
 
-O `App` injeta serviços por tipo. O controller agrupa as rotas e os handlers extraem as dependências com `Inject<T>`. O serviço é um tipo Rust comum, sem derivações ou superclasses obrigatórias. A API está disponível com `default-features = false`.
+**English** · [Português (Brasil)](pt-BR/controllers.md) · [All guides](README.md)
 
-## Executar o exemplo
+`App` injects services by type. A controller groups routes, and handlers extract dependencies with `Inject<T>`. A service is an ordinary Rust type. It requires no special derives or base classes. The API works with `default-features = false`.
 
-Execute `cargo run --example controllers` no projeto gerado ou na raiz do Arara e, em um segundo terminal, faça duas requisições.
+## Run the example
+
+Run `cargo run --example controllers` in a generated project or from the Arara repository root. Make two requests from a second terminal.
 
 ```sh
 curl http://127.0.0.1:3000/
 curl -H 'X-Nome: Raphael' http://127.0.0.1:3000/
 ```
 
-O [exemplo completo](../examples/controllers.rs) compartilha um serviço de mensagens e cria um `Visitante` por requisição. O nome informado serve para a saudação. A aplicação deve usar uma identidade autenticada para tomar decisões de acesso.
+The [complete example](../examples/controllers.rs) shares a messaging service and creates a `Visitante` for each request. The supplied name personalizes the greeting. Use an authenticated identity for access decisions.
 
-| Registro | Ciclo de vida |
+| Registration | Lifetime and behavior |
 | --- | --- |
-| `app.service(valor)` | Uma instância compartilhada pelo aplicativo. Use para pools, filas, configuração e serviços sem estado do usuário |
-| `app.shared(arc)` | Reutiliza um `Arc<T>` existente. Também aceita `Arc<dyn Trait>` para trocar implementações ou injetar um serviço falso |
-| `app.scoped(fabrica)` | Uma instância por requisição. A fábrica recebe `&Request` e pode interromper a chamada com um status HTTP |
-| `app.controller(grupo)` | Registra o `Router` que o grupo devolve em `Controller::routes` |
+| `app.service(valor)` | Shares one instance across the application. Use it for pools, queues, configuration, and services that hold no user-specific state |
+| `app.shared(arc)` | Reuses an existing `Arc<T>`. Accepts `Arc<dyn Trait>` so you can swap implementations or inject a test double |
+| `app.scoped(fabrica)` | Creates one instance per request. The factory receives `&Request` and can reject the request with an HTTP status |
+| `app.controller(grupo)` | Registers the `Router` returned by the group’s `Controller::routes` method |
 
-Os valores precisam ser `Send + Sync + 'static`. Os filtros e fábricas executam na ordem de registro. Uma fábrica que usa o resultado de um filtro precisa vir depois dele. As rotas podem ser declaradas antes ou depois dos serviços. Ao registrar duas vezes o mesmo tipo, a última camada sobrescreve o registro anterior. Use tipos distintos para configurações que precisam coexistir. A ausência de uma dependência obrigatória retorna 500 antes da execução do handler.
+Values must implement `Send + Sync + 'static`. Filters and factories run in registration order. Register a factory after any filter whose output it needs. You can declare routes before or after services. If you register the same type twice, the last layer overrides the earlier registration. Use distinct types for configurations that must coexist. A missing required dependency returns HTTP 500 before the handler runs.
 
-## Integrar com o projeto gerado
+## Integrate with a generated project
 
-O projeto gerado chama `api::register` para montar os recursos. Para adicionar uma rota própria, adapte `src/main.rs` e mantenha o `run(db)` gerado. O exemplo abaixo acrescenta uma rota pública de versão.
+The generated project calls `api::register` to set up resources. To add a custom route, edit `src/main.rs` and keep the generated `run(db)` call. The following example adds a public version endpoint.
 
 ```rust
 use arara::{App, Controller, Inject, Router, axum::routing::get};
@@ -41,7 +43,7 @@ impl Controller for Sistema {
 }
 ```
 
-Na função `main`, substitua a construção da aplicação pelas linhas abaixo.
+Construct the application in `main` as shown in the first four lines below. Keep the final line in the asynchronous startup function, where the database is available.
 
 ```rust
 let base = App::new()
@@ -51,8 +53,8 @@ let app = api::register(Application::new("loja").with_app(base));
 app.run(db).await
 ```
 
-Os filtros globais dessa base valem para todas as rotas, inclusive a documentação. O controle de acesso e as cotas do CRUD protegem os recursos registrados pelo gerador. Para controllers próprios, configure o [filtro Keycloak](keycloak.md), a [seleção de tenant](tenants.md) e o [limite de requisições](rate-limit.md) conforme a operação.
+Global filters on this base application apply to all routes, including documentation. CRUD access controls and rate limits protect the resources registered by the generator. For custom controllers, configure the [Keycloak filter](keycloak.md), [tenant selection](tenants.md), and [rate limit](rate-limit.md) for each operation.
 
-## Serviço do CRUD
+## CRUD service
 
-Para cada recurso o framework monta um controller que valida a entrada e escolhe a resposta HTTP. Depois da autorização ele injeta `CrudService` com a visão do banco correspondente ao tenant. O serviço implementa listagem, leitura, criação, substituição e exclusão. O controller invalida o cache e publica o evento depois da persistência. Chamar o serviço diretamente exige que o código chamador cuide da validação, da autorização, do cache e dos eventos.
+For each resource, the framework creates a controller that validates input and selects the HTTP response. After authorization, it injects a `CrudService` with the database view for the selected tenant. The service supports listing, reading, creating, replacing, and deleting records. After a successful write, the controller invalidates the cache and publishes the event. If you call the service directly, your code must handle validation, authorization, caching, and events.

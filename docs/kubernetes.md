@@ -1,32 +1,34 @@
-# Kubernetes e Helm
+# Kubernetes and Helm
 
-A aplicação gerada usa a mesma imagem para `plan`, `migrate` e `serve`. O [chart Helm](../deploy/helm/arara) instala a API por padrão. Os [manifests nativos](../deploy/kubernetes) são a renderização do exemplo `loja`. O [operador](operator.md) também pode gerenciar a API HTTP. Use um único gerenciador por aplicação. O banco, o Keycloak, os brokers, o Redis e o registro de imagens são externos.
+**English** · [Português (Brasil)](pt-BR/kubernetes.md) · [All guides](README.md)
 
-## Preparar a imagem e os acessos
+The generated application uses the same image for `plan`, `migrate`, and `serve`. The [Helm chart](../deploy/helm/arara) installs the API by default. The [native manifests](../deploy/kubernetes) are the rendered output for the `loja` example. The [operator](operator.md) can also manage the HTTP API. Choose one deployment method per application. Provision the database, Keycloak, message brokers, Redis, and image registry separately.
 
-1. Gere o projeto com `arara new loja`, adicione os recursos e compile a imagem a partir do projeto com o [contexto do framework](docker.md). Para os recursos da plataforma, mantenha a feature `platform`. O binário deve responder a `/health/live` e `/health/ready` e aceitar os três comandos.
-2. Use uma imagem já publicada em um registro acessível ao cluster. Substitua os domínios de exemplo em todas as configurações. Em produção, prefira `image.digest` com `sha256:` e os 64 dígitos hexadecimais da imagem aprovada. Se necessário, configure `image.pullSecret`.
-3. Escolha um namespace existente. Provisione dois Secrets com nomes distintos e chaves que correspondam às variáveis de ambiente. Para PostgreSQL, cada um precisa de `ARARA_POSTGRES_URL` com TLS. Para CA privada, monte `databaseFilesSecret` e inclua `ARARA_POSTGRES_CA=/etc/arara/db/ca.pem`. O Secret de arquivos deve conter `ca.pem`.
-4. Ajuste o emissor HTTPS, a audiência e o cliente do Keycloak. A imagem opera como UID e GID 10001, com a raiz somente para leitura e sem token da conta de serviço do Kubernetes. Reserve acesso de leitura ao certificado e às bibliotecas do cliente de banco.
-5. Verifique o contexto do kubectl e as políticas do namespace. Execute primeiro a renderização local. Os comandos com `kubectl create`, `patch`, `apply` e `helm upgrade` abaixo alteram o cluster selecionado.
+## Prepare the image and credentials
 
-| Secret | Conteúdo |
+1. Run `arara new loja`, add your resources, and build the image from the project using the [framework build context](docker.md). Keep the `platform` feature enabled for platform integrations. The binary must support all three commands and respond to `/health/live` and `/health/ready`.
+2. Publish the image to a registry the cluster can reach. Replace the example domains throughout the configuration. In production, set `image.digest` to `sha256:` followed by the 64 hexadecimal digits of the approved image digest. Set `image.pullSecret` if needed.
+3. Choose an existing namespace. Create two Secrets with distinct names and keys that match the environment variable names. For PostgreSQL, each Secret needs an `ARARA_POSTGRES_URL` that uses TLS. For a private CA, mount `databaseFilesSecret` and set `ARARA_POSTGRES_CA=/etc/arara/db/ca.pem`. The file Secret must contain `ca.pem`.
+4. Set the Keycloak HTTPS issuer, audience, and client ID. The container runs with UID and GID 10001, a read-only root filesystem, and no Kubernetes service account token. Grant this user read access to the certificate and database client libraries.
+5. Check your kubectl context and namespace policies. Render the manifests locally first. The `kubectl create`, `patch`, `apply`, and `helm upgrade` commands below modify the selected cluster.
+
+| Secret | Contents |
 | --- | --- |
-| `existingSecret`, padrão `loja-runtime` | Conexão da API, permissões de leitura, gravação e consulta de metadados. Para Outbox, inclua as permissões de DML na tabela. Inclua apenas os tokens e as conexões de serviços realmente utilizados |
-| `migrationSecret`, padrão `loja-ddl` | Conexão do mesmo banco com permissão para revisar e aplicar o DDL. Se usar schemas diferentes, mantenha os mesmos schemas e a mesma resolução de nomes da API |
-| `databaseFilesSecret` | Arquivos de confiança compartilhados por API e Jobs, montados em `/etc/arara/db`. Não inclua credenciais administrativas nessa montagem |
-| `grpc.tlsSecret` | Certificado e chave TLS do servidor gRPC nos arquivos `tls.crt` e `tls.key` |
-| `grpc.clientCaSecret` | Arquivo `ca.crt` para exigir certificados dos clientes gRPC |
-| `discovery.tlsSecret` | Arquivos `ca.crt`, `tls.crt` e `tls.key` para o cliente HTTPS do Gateway e Discovery |
-| `ingress.tlsSecret` | Certificado e chave do host HTTPS do Ingress, consumidos pelo controlador |
+| `existingSecret`, default `loja-runtime` | API connection credentials with read, write, and metadata query privileges. For the outbox, grant DML privileges on its table. Include only the tokens and service connections the API uses |
+| `migrationSecret`, default `loja-ddl` | Credentials for the same database with permission to review and apply DDL. If you use multiple schemas, match the API's schemas and name resolution rules |
+| `databaseFilesSecret` | Trust files shared by the API and Jobs, mounted at `/etc/arara/db`. Keep administrative credentials out of this mount |
+| `grpc.tlsSecret` | gRPC server certificate and key in `tls.crt` and `tls.key` |
+| `grpc.clientCaSecret` | CA certificate in `ca.crt` for verifying mandatory gRPC client certificates |
+| `discovery.tlsSecret` | `ca.crt`, `tls.crt`, and `tls.key` for the HTTPS client used by the gateway and service discovery |
+| `ingress.tlsSecret` | Certificate and key for the HTTPS host, used by the Ingress controller |
 
-Para Oracle, prepare a imagem com Instant Client compatível e o carregamento das bibliotecas nativas configurado. Defina `ARARA_ORACLE_DSN` com TCPS, `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` e `TNS_ADMIN` conforme o [guia de bancos](bancos.md). Se o wallet autenticar o usuário, separe as credenciais de execução e DDL. A montagem compartilhada de certificados serve apenas para arquivos que ambos podem ler.
+For Oracle, include a compatible Instant Client in the image and configure the native library loader. Use TCPS for `ARARA_ORACLE_DSN` and set `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, and `TNS_ADMIN` as described in the [database guide](bancos.md). If the wallet authenticates the user, keep runtime and DDL credentials separate. Mount only files both accounts may read in the shared certificate volume.
 
-Evite credenciais no arquivo de valores e na linha de comando do Helm. Limite os Secrets importados via `envFrom` a variáveis de confiança. As opções da plataforma que controlam portas, réplicas, caminhos do diário e acesso administrativo devem ser ajustadas no chart. Após trocar um Secret consumido como variável de ambiente, programe a reinicialização das réplicas para atualizar os valores.
+Keep credentials out of the Helm values file and command line. Import only trusted variables through `envFrom`. Configure ports, replicas, journal paths, and administrative access in the chart. After rotating a Secret used for environment variables, schedule a restart of the replicas to pick up the changes.
 
-## Revisar e instalar com Helm
+## Review and install with Helm
 
-Use Kubernetes 1.27 ou posterior, Helm 3 e kubectl. Salve as configurações públicas em `valores.yaml`. O nome da release no exemplo é `loja`.
+Use Kubernetes 1.27 or later, Helm 3, and kubectl. Save the public settings in `valores.yaml`. The example uses `loja` as the release name.
 
 ```yaml
 image:
@@ -40,7 +42,7 @@ settings:
   ARARA_KEYCLOAK_CLIENT_ID: loja
 ```
 
-Rode os comandos na raiz que contém `deploy/`. Confira o YAML e a imagem de todos os recursos. Para múltiplos tenants, crie os schemas e configure, por exemplo, `tenants: "acme:loja_a,bravo:loja_b"` antes dos três passos. Use os mesmos valores de `audit.enabled`, `outbox.enabled`, `eventStore.enabled`, `saga.sql` e `saga.schema` nos Jobs e no servidor. Se o perfil Istio estiver ativo, inclua os valores da [malha](mesh.md) já no planejamento.
+Run these commands from the directory containing `deploy/`. Review the YAML and image for each resource. For multiple tenants, create the schemas and set the mapping, for example `tenants: "acme:loja_a,bravo:loja_b"`, before all three steps. Use the same values for `audit.enabled`, `outbox.enabled`, `eventStore.enabled`, `saga.sql`, and `saga.schema` in the Jobs and the server. If you enable the Istio profile, include the [mesh settings](mesh.md) from the planning stage onward.
 
 ```sh
 ns=aplicacoes
@@ -51,7 +53,7 @@ helm template loja "$chart" -n "$ns" -f valores.yaml --set mode=plan > plano.yam
 helm template loja "$chart" -n "$ns" -f valores.yaml --set mode=migrate > migracao.yaml
 ```
 
-O chart reserva `mode=plan` e `mode=migrate` para Jobs separados. Mantenha `mode=api` na release permanente. O Job de revisão imprime o SQL.
+The chart uses `mode=plan` and `mode=migrate` for separate Jobs. Keep `mode=api` for the long-running release. The planning Job prints the SQL for review.
 
 ```sh
 kubectl -n "$ns" create -f plano.yaml
@@ -59,7 +61,7 @@ kubectl -n "$ns" wait --for=condition=complete job/arara-loja-plan --timeout=16m
 kubectl -n "$ns" logs job/arara-loja-plan
 ```
 
-Após validar o SQL, as permissões, a compatibilidade com a versão anterior e a recuperação do banco, crie o Job de migração. Ele nasce **suspenso**. O comando `patch` inicia o DDL. Mantenha apenas uma execução de migração por banco e schema de cada vez.
+Before creating the migration Job, check the SQL, permissions, backward compatibility, and database recovery procedure. The Job starts **suspended**. The `patch` command starts the DDL. Run only one migration at a time for each database and schema.
 
 ```sh
 kubectl -n "$ns" create -f migracao.yaml
@@ -68,9 +70,9 @@ kubectl -n "$ns" wait --for=condition=complete job/arara-loja-migrate --timeout=
 kubectl -n "$ns" logs job/arara-loja-migrate
 ```
 
-Os Jobs têm limite de 15 minutos, zero novas tentativas e expiram um dia após o fim. Para repetir antes dessa expiração, use um nome de release distinto em `helm template` para os Jobs e ajuste os comandos de inspeção correspondentes. Nunca reaplique uma migração de resultado incerto sem revisar o estado do banco e o plano. O rollback do Deployment não desfaz o DDL.
+Each Job has a 15-minute deadline, allows no retries, and expires one day after completion. To repeat a Job before it expires, use a different release name in `helm template` and update the inspection commands accordingly. If a migration's outcome is uncertain, review the database state and plan before retrying. Rolling back a Deployment does not undo DDL.
 
-Instale a API somente após o sucesso da migração e a conferência dos grants da conta de execução.
+Install the API after the migration succeeds and you have verified the runtime account's grants.
 
 ```sh
 helm upgrade --install loja "$chart" -n "$ns" -f valores.yaml --wait --timeout 5m
@@ -78,15 +80,15 @@ kubectl -n "$ns" rollout status deployment/arara-loja
 kubectl -n "$ns" port-forward service/arara-loja 3000:3000
 ```
 
-Em outro terminal, consulte `curl -fsS http://127.0.0.1:3000/health/ready`. A sondagem de prontidão abre uma transação e desfaz em até dois segundos. Falha ou timeout gera HTTP 503. A sondagem de vida consulta `/health/live` sem abrir uma conexão com o banco.
+In another terminal, run `curl -fsS http://127.0.0.1:3000/health/ready`. The readiness probe has two seconds to open and roll back a transaction. Failures and timeouts return HTTP 503. The liveness probe calls `/health/live` without opening a database connection.
 
-## Instalar sem Helm
+## Install without Helm
 
-Adapte a mesma imagem e os mesmos Secrets em `deploy/kubernetes/plan.yaml`, `migrate.yaml` e `api.yaml`. Use os passos dos Jobs acima, substituindo `plano.yaml` por `deploy/kubernetes/plan.yaml` e `migracao.yaml` por `deploy/kubernetes/migrate.yaml`. O manifesto nativo também exige liberar o Job suspenso. Depois, use `kubectl -n "$ns" apply -f deploy/kubernetes/api.yaml`. Evite aplicar a pasta inteira. Para exportar outro perfil do chart sem depender de Helm no cluster, use `helm template` em CI para cada modo.
+Set the same image and Secrets in `deploy/kubernetes/plan.yaml`, `migrate.yaml`, and `api.yaml`. Follow the Job steps above, replacing `plano.yaml` with `deploy/kubernetes/plan.yaml` and `migracao.yaml` with `deploy/kubernetes/migrate.yaml`. The native manifest also requires you to resume the suspended Job. Then run `kubectl -n "$ns" apply -f deploy/kubernetes/api.yaml`. Avoid applying the entire directory. To export another profile without requiring Helm in the cluster, run `helm template` for each mode in CI.
 
-## Gateway, gRPC e mensageria
+## Gateway, gRPC, and messaging
 
-O exemplo seguinte complementa `valores.yaml`. Mescle as chaves de `settings` em um único mapa. A rota do Gateway exige o papel de cliente `estoque:read`. Os clientes do gRPC precisam confiar no certificado do endereço de serviço e enviar o token para a operação de consulta protegida.
+Add the following options to `valores.yaml`. Merge all `settings` keys into a single map. The gateway route requires the `estoque:read` client role. gRPC clients must trust the certificate for the service address and send the token for the protected query.
 
 ```yaml
 settings:
@@ -105,15 +107,15 @@ grpc:
   tlsSecret: loja-grpc-tls
 ```
 
-- **Kafka** usa TLS por padrão. Para SASL/SCRAM-SHA-512, forneça `ARARA_KAFKA_USERNAME` e `ARARA_KAFKA_PASSWORD` juntos no Secret de execução. Confira os tópicos, a retenção e as permissões dos consumidores.
-- **RabbitMQ** usa `ARARA_DURABLE_BACKEND: rabbitmq`. Remova as opções do Kafka e informe `ARARA_RABBITMQ_URL` com AMQPS no Secret da API. Compartilhe prefixo e grupos entre as réplicas. Use prefixos distintos por ambiente.
-- **Outbox** exige um backend de mensageria configurado no comando `serve`. Aplique primeiro o plano da Outbox. O consumidor precisa aceitar a possibilidade de entrega repetida, inclusive após um reinício.
-- **gRPC** usa a porta 50051 do Service interno e um Secret TLS montado em `/etc/arara/grpc`. Defina `ARARA_GRPC_TOKEN` no Secret da API. A exposição de gRPC a outros clusters requer gerenciamento de acesso e configuração de HTTP/2 no ponto de entrada.
-- **Painel** usa [Arara Admin](admin.md) em `/admin` com Keycloak. Para Prometheus, configure o token de coleta no Secret. Não publique essas rotas no Ingress aberto.
+- **Kafka** uses TLS by default. For SASL/SCRAM-SHA-512, provide both `ARARA_KAFKA_USERNAME` and `ARARA_KAFKA_PASSWORD` in the runtime Secret. Check topics, retention, and consumer permissions.
+- **RabbitMQ** uses `ARARA_DURABLE_BACKEND: rabbitmq`. Remove the Kafka options and set `ARARA_RABBITMQ_URL` to an AMQPS URL in the API Secret. Share the prefix and groups across replicas. Use a distinct prefix for each environment.
+- **Outbox** requires a messaging backend for `serve`. Apply the outbox migration plan first. Consumers must tolerate duplicate deliveries, including after a restart.
+- **gRPC** uses port 50051 on the internal Service and a TLS Secret mounted at `/etc/arara/grpc`. Set `ARARA_GRPC_TOKEN` in the API Secret. To expose gRPC to other clusters, configure access controls and HTTP/2 at the entry point.
+- **[Arara Admin](admin.md)** serves the dashboard at `/admin` with Keycloak authentication. Store the Prometheus scrape token in the Secret. Keep the admin and metrics routes off the public Ingress.
 
-## Auditoria e portal do desenvolvedor
+## Auditing and developer portal
 
-Para habilitar auditoria e portal, mescle as opções abaixo aos valores do chart antes de renderizar os Jobs de `plan` e `migrate`.
+To enable auditing and the portal, merge these options into the chart values before rendering the `plan` and `migrate` Jobs.
 
 ```yaml
 audit:
@@ -122,13 +124,13 @@ settings:
   ARARA_PORTAL: "1"
 ```
 
-O chart passa `ARARA_AUDIT=1` aos dois Jobs e ao servidor. Provisione `ARARA_AUDIT_KEY` com pelo menos 32 bytes aleatórios no Secret de execução, com o mesmo valor em todas as réplicas. Reserve a chave ao servidor e mantenha-a fora do arquivo de valores.
+The chart passes `ARARA_AUDIT=1` to both Jobs and the server. Set `ARARA_AUDIT_KEY` in the runtime Secret to at least 32 random bytes. Use the same value across replicas. Only the server needs this key. Keep it out of the values file.
 
-A opção `ARARA_PORTAL` ativa `/portal` somente no servidor. O portal disponibiliza o contrato OpenAPI e, com `ARARA_GRAPHQL: "1"`, o SDL GraphQL. Trate esses documentos como públicos para quem puder acessar essa rota. Revise o Ingress antes de expô-los.
+The `ARARA_PORTAL` option enables `/portal` on the server only. The portal publishes the OpenAPI contract and, with `ARARA_GRAPHQL: "1"`, the GraphQL SDL. Anyone who can reach the route can read these documents. Review your Ingress before exposing them.
 
-## Saga, eventos e GraphQL
+## Sagas, events, and GraphQL
 
-Para usar [Saga distribuída](saga.md) e [CQRS e Event Sourcing](cqrs.md), habilite as opções correspondentes antes do planejamento. O diário SQL usa o mesmo banco de escrita em todas as réplicas. O schema de Saga é opcional e deve existir. Garanta que os dois usuários, de migração e execução, resolvam os mesmos objetos do banco. O chart rejeita combinar SQL com o PVC do SQLite.
+Enable the relevant options for [distributed sagas](saga.md) and [CQRS and event sourcing](cqrs.md) before planning the migration. All replicas use the same write database for the SQL journal. If you specify a saga schema, create it first. Make sure the migration and runtime accounts resolve the same database objects. The chart rejects configurations that combine the SQL journal with a SQLite PVC.
 
 ```yaml
 saga:
@@ -146,14 +148,14 @@ settings:
   ARARA_ADMIN_CLUSTER_PREFIX: loja-prod
 ```
 
-- O [GraphQL](graphql.md) expõe consultas em `POST /graphql`. Para acesso via Ingress, inclua o caminho explicitamente depois de configurar a autorização.
-- As flags e o mapa de resiliência são strings JSON em `settings`. Use somente regras públicas. Mantenha os dados sensíveis nos Secrets. Ao mudar variáveis de ambiente, confira a atualização de todos os Pods.
-- O [Admin](admin.md) multi-instância exige `ARARA_REDIS_URL` no Secret de execução. Use um prefixo por ambiente. O chart atribui o nome do Pod a `ARARA_INSTANCE_ID` usando a Downward API.
-- Para [Service Mesh e mTLS](mesh.md), ative o perfil Istio e configure a ServiceAccount e os principais permitidos. A API também aceita certificados de clientes gRPC e identidade de saída HTTPS com ou sem malha.
+- [GraphQL](graphql.md) accepts queries at `POST /graphql`. To allow access through Ingress, add the path explicitly after configuring authorization.
+- The feature flags and resilience policies are JSON strings in `settings`. Use only public rules and store sensitive data in Secrets. After changing environment variables, verify that every Pod has picked up the change.
+- Multi-instance [Admin](admin.md) requires `ARARA_REDIS_URL` in the runtime Secret. Use one prefix per environment. The chart sets `ARARA_INSTANCE_ID` to the Pod name through the Downward API.
+- For [service mesh and mTLS](mesh.md), enable the Istio profile and configure the ServiceAccount and allowed principals. The API also supports gRPC client certificates and an outbound HTTPS identity with or without a mesh.
 
-## Disponibilidade e isolamento
+## Availability and isolation
 
-O perfil padrão cria duas réplicas, um Service ClusterIP na porta 3000 e um PodDisruptionBudget com uma indisponibilidade voluntária permitida. A atualização gradual aceita uma réplica adicional e preserva as existentes até a nova ficar pronta. O encerramento reserva 60 segundos, incluindo cinco segundos antes de SIGTERM. Se trocar a imagem, mantenha `/bin/sleep` ou ajuste o gancho `preStop`.
+The default profile creates two replicas, a ClusterIP Service on port 3000, and a PodDisruptionBudget that allows one voluntary disruption. A rolling update can add one replica and keeps existing replicas running until the new one is ready. The 60-second shutdown grace period includes five seconds before SIGTERM. If you replace the image, keep `/bin/sleep` available or adjust the `preStop` hook.
 
 ```yaml
 autoscaling:
@@ -172,9 +174,11 @@ networkPolicy:
   allowedNamespaces: [ingress-nginx, operacoes]
 ```
 
-O HPA precisa das métricas de CPU do cluster. Ajuste requests e limites depois de medir a aplicação e dimensione o pool do banco para os picos de réplicas. O chart omite `spec.replicas` com HPA ativo. O Ingress só encaminha os prefixos configurados e exige um certificado. Verifique a política HTTP para HTTPS e os limites de conexão do controlador. Os tickets de [SSE e WebSocket](realtime.md) dependem de afinidade na conexão inicial. A NetworkPolicy opcional limita a entrada por namespace, depende de um plugin de rede compatível e não restringe a saída. Proteja as APIs com autenticação mesmo na rede interna.
+The HPA requires cluster CPU metrics. Measure application usage before tuning resource requests and limits. Size the database pool for the peak replica count. The chart omits `spec.replicas` when the HPA is active.
 
-Para uma Saga com diário SQLite, use **uma única réplica**, HPA desativado e um PVC exclusivo com suporte a travas de arquivo. O chart monta o volume em `/var/lib/arara`, define `ARARA_SAGA_PATH`, adota a estratégia `Recreate` e omite o PDB. Garanta escrita pelo UID 10001. Nesse perfil há interrupção durante atualizações. Não compartilhe o arquivo entre processos em réplicas distintas.
+Ingress forwards only the configured prefixes and requires a certificate. Check the controller's HTTP-to-HTTPS redirect policy and connection limits. [SSE and WebSocket](realtime.md) tickets require session affinity on the initial connection. The optional NetworkPolicy limits inbound traffic by namespace and requires a compatible network plugin. Outbound traffic remains unrestricted. Require API authentication even on internal networks.
+
+For a saga with a SQLite journal, use **one replica**, disable the HPA, and provide a dedicated PVC that supports file locking. The chart mounts the volume at `/var/lib/arara`, sets `ARARA_SAGA_PATH`, selects the `Recreate` strategy, and omits the PDB. Grant UID 10001 write access. This profile incurs downtime during updates. Never share the file between processes in different replicas.
 
 ```yaml
 replicaCount: 1
@@ -184,14 +188,14 @@ saga:
   existingClaim: loja-diario
 ```
 
-## Validar localmente
+## Validate locally
 
-Na raiz do repositório do framework, rode `bash deploy/check.sh` com Helm, Python 3, PyYAML e kubeconform disponíveis no `PATH`. A validação compara os três manifests nativos com o chart, confere os recursos e os Secrets de cada perfil e rejeita combinações incompatíveis. O kubeconform carrega os schemas estritos de Kubernetes 1.32.0. Para outra versão, ajuste `KUBE_VERSION`. Para usar schemas locais, configure `KUBE_SCHEMA_LOCATION` com o padrão de caminhos aceito pelo kubeconform.
+From the framework repository root, run `bash deploy/check.sh` with Helm, Python 3, and kubeconform on your `PATH` and PyYAML installed. The script compares the three native manifests with the chart, checks each profile's resources and Secrets, and rejects incompatible combinations. By default, kubeconform loads strict Kubernetes 1.32.0 schemas. Set `KUBE_VERSION` to target a different version. For local schemas, set `KUBE_SCHEMA_LOCATION` to a path template supported by kubeconform.
 
-O script verifica os seletores, identidades, portas e opções dos dois perfis de Istio. O kubeconform avalia apenas os recursos nativos do Kubernetes. Para conferir também os schemas dos recursos Istio, instale `jsonschema` para Python e defina `ISTIO_CRD_FILE` com o caminho do arquivo `crd-all.gen.yaml` do Istio instalado. Para executar a análise local do Istio, defina `ISTIOCTL` com o caminho do executável.
+The script checks selectors, identities, ports, and settings for both Istio profiles. Kubeconform checks only native Kubernetes resources. To validate the Istio resources against their schemas, install Python's `jsonschema` package and point `ISTIO_CRD_FILE` at `crd-all.gen.yaml` from your Istio installation. Set `ISTIOCTL` to the executable path to run local Istio analysis.
 
 ```sh
 ISTIOCTL="$(command -v istioctl)" ISTIO_CRD_FILE=/caminho/crd-all.gen.yaml bash deploy/check.sh
 ```
 
-Os testes locais usaram Helm 3.18.6, kubeconform 0.7.0, os CRDs e o cliente istioctl 1.27.3. A verificação dos objetos no cluster de destino, incluindo admission controllers, políticas de rede, portas, permissões, imagens e volumes, permanece uma etapa do ambiente de implantação.
+Local tests used Helm 3.18.6, kubeconform 0.7.0, and version 1.27.3 of the Istio CRDs and istioctl. During deployment, verify the objects in the target cluster, including admission controllers, network policies, ports, permissions, images, and volumes.

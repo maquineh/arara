@@ -1,28 +1,30 @@
-# Swagger UI e OpenAPI
+# Swagger UI and OpenAPI
 
-Ao iniciar o projeto gerado com `cargo run -- serve`, abra [Swagger UI](http://127.0.0.1:3000/docs) ou baixe [openapi.json](http://127.0.0.1:3000/openapi.json). O endereço assume a porta padrão. O Arara gera OpenAPI 3.0.3 a partir dos recursos registrados no CRUD e inclui o Swagger UI no binário. O navegador acessa a mesma origem para obter JavaScript, CSS e contrato.
+**English** · [Português (Brasil)](pt-BR/swagger.md) · [All guides](README.md)
 
-## Testar as rotas
+Start a generated project with `cargo run -- serve`, then open [Swagger UI](http://127.0.0.1:3000/docs) or download [openapi.json](http://127.0.0.1:3000/openapi.json). These links use the default port. Arara generates an OpenAPI 3.0.3 document from the registered CRUD resources and embeds Swagger UI in the binary. The browser loads JavaScript, CSS, and the contract from the same origin.
 
-1. Com Keycloak habilitado, clique em **Authorize** e cole somente o access token. A interface adiciona o prefixo `Bearer`. Ela não persiste a autorização ao recarregar a página.
-2. Expanda o recurso e abra `POST`. Selecione **Try it out**, edite o JSON e execute. Use o `id` devolvido com status 201 na consulta individual, na substituição por `PUT` ou na exclusão.
-3. Para ver a paginação, abra o `GET` da coleção. O padrão é `page=1&per_page=20`, com até 100 itens por página. O cabeçalho `X-Arara-Cache` informa `HIT`, `MISS` ou `BYPASS`.
+## Test the routes
 
-Cada entrada requer todos os campos do DTO e rejeita propriedades extras, inclusive `id`. O identificador só aparece no modelo de saída. As regras de comprimento, os limites numéricos e o formato de e-mail aparecem nos schemas. As mensagens de validação de cada campo ficam em `campos` na resposta 422. Em **Try it out**, as operações alteram o banco configurado. Prefira dados de teste.
+1. If Keycloak is enabled, select **Authorize** and paste only the access token. Swagger UI adds the `Bearer` prefix and clears the authorization when you reload the page.
+2. Expand the resource and open `POST`. Select **Try it out**, edit the JSON, and execute the request. Use the `id` from the 201 response to retrieve, replace with `PUT`, or delete the record.
+3. To explore pagination, open the collection’s `GET` operation. The default is `page=1&per_page=20`, with up to 100 items per page. The `X-Arara-Cache` response header reports `HIT`, `MISS`, or `BYPASS`.
 
-No modo protegido, cada operação informa o papel de cliente exigido por meio de `x-keycloak-role`. Para a rota `/produtos`, a leitura exige `produtos:read`, a criação e a edição exigem `produtos:write` e a exclusão exige `produtos:delete`. No modo local sem autenticação, o documento omite o esquema Bearer e esses papéis.
+Every input object requires all DTO fields and rejects extra properties, including `id`. The ID appears only in the output model. The schemas describe length constraints, numeric limits, and email format. A 422 response lists validation messages by field under `campos`. **Try it out** sends real requests to the configured database, so use test data for writes.
 
-As URLs `/docs`, `/docs/*` e `/openapi.json` são públicas no servidor gerado. Restrinja esses caminhos no proxy ou aplique um filtro adicional se o contrato for interno. A interface não envia a especificação a validadores remotos nem permite alterar a origem por parâmetros de consulta.
+In protected mode, each operation declares the required client role in `x-keycloak-role`. For `/produtos`, reading requires `produtos:read`, creating and editing require `produtos:write`, and deleting requires `produtos:delete`. In unauthenticated local mode, the document omits the Bearer scheme and these roles.
 
-## Opções do CRUD da v0.6
+The generated server makes `/docs`, `/docs/*`, and `/openapi.json` public. If the contract is internal, restrict these paths at the proxy or add a filter. The UI neither sends the specification to remote validators nor accepts query parameters that change the origin.
 
-O contrato da aplicação gerada inclui `X-Tenant-ID` quando o isolamento está ativo e documenta os erros de cota Redis. Também descreve `POST /produtos/stream-ticket` e `GET /produtos/events`. A extensão `x-websocket` informa o caminho da conexão WebSocket. Para testar um fluxo de longa duração, use os [exemplos de cliente](realtime.md). A interface Swagger UI é mais adequada para chamadas HTTP de resposta finita.
+## CRUD options introduced in v0.6
 
-Use `openapi::crud_document` com a feature `crud` para exportar o contrato com as mesmas opções. A função `openapi::document` continua disponível para as cinco operações HTTP básicas.
+The generated application’s contract includes `X-Tenant-ID` when tenant isolation is enabled and documents Redis rate limit errors. It also describes `POST /produtos/stream-ticket` and `GET /produtos/events`. The `x-websocket` extension gives the WebSocket connection path. Use the [client examples](realtime.md) to test long-lived streams. Swagger UI works best for HTTP requests with finite responses.
 
-## Usar somente a documentação
+Use `openapi::crud_document` with the `crud` feature to export a contract with the same options. The `openapi::document` function remains available for the five basic HTTP operations.
 
-A feature `swagger` funciona sem banco, Redis ou Keycloak. Para publicar o contrato de um recurso que já segue as convenções de CRUD do Arara, registre o roteador na raiz da aplicação.
+## Serve documentation independently
+
+The `swagger` feature works without a database, Redis, or Keycloak. To publish the contract for an existing resource that follows Arara’s CRUD conventions, register the router at the application root.
 
 ```rust
 use arara::{App, openapi::{self, Field, Kind, Resource}};
@@ -38,10 +40,10 @@ let produto = Resource {
 let app = App::new().merge(openapi::router("Loja", &[produto], true));
 ```
 
-O último argumento descreve se os endpoints exigem autorização. Ao usar o roteador separadamente, implemente os handlers e os filtros correspondentes. Use `openapi::document("Loja", &[produto], true)` para acessar o JSON sem iniciar um servidor. `info.version` identifica a versão do Arara que gerou o documento. O CRUD inclui o roteador automaticamente.
+The final argument indicates whether the endpoints require authorization. When using the documentation router separately, implement the corresponding handlers and filters. Use `openapi::document("Loja", &[produto], true)` to access the JSON without starting a server. The `info.version` field identifies the Arara version that generated the document. CRUD applications include the router automatically.
 
-## Distribuição
+## Distribution
 
-Os arquivos em [src/swagger](../src/swagger) vêm do pacote [swagger-ui-dist 5.36.0](https://registry.npmjs.org/swagger-ui-dist/-/swagger-ui-dist-5.36.0.tgz). O pacote foi verificado com o identificador de integridade do npm `sha512-Lt6/Kb0gXmLdiabLhvso4VdJP9V7qJWB0zh0gzeXUV3+CMOTzMmvpJRSXN7EAjfwixwmoi9ezDbLHiexC7lA9A==`. O JavaScript e o CSS originais foram comprimidos com gzip. O HTML e a inicialização são específicos do Arara. A pasta inclui a [licença](../src/swagger/LICENSE), os [avisos](../src/swagger/NOTICE) e as [licenças das dependências do bundle](../src/swagger/swagger-ui-bundle.js.LICENSE.txt).
+The files in [src/swagger](../src/swagger) come from [swagger-ui-dist 5.36.0](https://registry.npmjs.org/swagger-ui-dist/-/swagger-ui-dist-5.36.0.tgz). The package was verified against the npm integrity value `sha512-Lt6/Kb0gXmLdiabLhvso4VdJP9V7qJWB0zh0gzeXUV3+CMOTzMmvpJRSXN7EAjfwixwmoi9ezDbLHiexC7lA9A==`. The original JavaScript and CSS files are gzip-compressed. Arara supplies its own HTML and initialization code. The directory includes the [license](../src/swagger/LICENSE), [notices](../src/swagger/NOTICE), and [licenses for bundled dependencies](../src/swagger/swagger-ui-bundle.js.LICENSE.txt).
 
-Consulte a [configuração do Swagger UI](https://swagger.io/docs/open-source-tools/swagger-ui/usage/configuration/) e a [especificação OpenAPI 3.0.3](https://spec.openapis.org/oas/v3.0.3.html).
+See the [Swagger UI configuration reference](https://swagger.io/docs/open-source-tools/swagger-ui/usage/configuration/) and the [OpenAPI 3.0.3 specification](https://spec.openapis.org/oas/v3.0.3.html).

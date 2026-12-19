@@ -1,10 +1,12 @@
-# Exclusão lógica e hooks
+# Soft deletes and hooks
 
-A exclusão lógica é opcional por modelo. Marque uma única coluna `Option<NaiveDateTime>` com `#[arara(soft_delete)]`. A macro verifica o tipo na compilação. O atributo de struct `hooks` ativa os callbacks de `Hooks`. Os dois recursos podem ser usados separadamente.
+**English** · [Português (Brasil)](pt-BR/ciclo.md) · [All guides](README.md)
 
-## Exemplo completo
+Enable soft deletes per model by marking a single `Option<NaiveDateTime>` column with `#[arara(soft_delete)]`. The macro checks the type at compile time. The `hooks` struct attribute enables `Hooks` callbacks. You can use either feature independently.
 
-O exemplo cria uma conta e, na mesma transação, exclui, consulta e restaura o registro. A operação sobre a estrutura da tabela deve ocorrer antes, por migration versionada ou por `db.auto_migrate::<Conta>().await?` em um esquema de desenvolvimento.
+## Complete example
+
+The example creates an account, deletes it, queries it, and restores it in a single transaction. Prepare the table first with a versioned migration or, in a development schema, with `db.auto_migrate::<Conta>().await?`.
 
 ```rust
 use arara_orm::{Database, Error, Hooks, Model, NaiveDateTime, Result};
@@ -57,46 +59,46 @@ pub async fn exemplo(db: &Database) -> Result<i64> {
 }
 ```
 
-No pacote completo troque `arara_orm` por `arara::orm` e acrescente `crate_path = "arara::orm"` ao atributo de struct. No Arara Web, `App::new().orm(db)` fornece o mesmo `Database` por `Extension`.
+In the full framework, replace `arara_orm` with `arara::orm` and add `crate_path = "arara::orm"` to the struct attribute. In Arara Web, `App::new().orm(db)` provides the same `Database` through `Extension`.
 
-## Visibilidade e gravação
+## Visibility and writes
 
-| Operação | Efeito em um modelo com exclusão lógica |
+| Operation | Effect on a model with soft deletes |
 | --- | --- |
-| `find`, `first`, `get`, `count`, `project` e `pluck` | Selecionam apenas linhas sem data de exclusão |
-| `with_deleted()` | Inclui ativas e excluídas na consulta atual |
-| `only_deleted()` | Seleciona apenas linhas com data de exclusão |
-| `delete()` | Preenche a data em UTC somente se estiver nula. Uma repetição afeta zero linhas |
-| `restore()` | Limpa a data de linhas já excluídas que atendam aos filtros |
-| `force_delete()` | Executa DELETE físico respeitando o escopo atual. Para expurgar uma linha já excluída use `only_deleted().filter("id", id).force_delete()` |
-| `update`, `updates` e `save` | Respeitam o escopo de leitura. O escopo padrão protege linhas excluídas |
-| `delete_sql()`, `restore_sql()` e `force_delete_sql()` | Mostram o SQL e os parâmetros sem executar callbacks |
+| `find`, `first`, `get`, `count`, `project`, and `pluck` | Selects only rows without a deletion timestamp |
+| `with_deleted()` | Includes both active and deleted rows in the current query |
+| `only_deleted()` | Selects only rows with a deletion timestamp |
+| `delete()` | Sets the UTC deletion timestamp only where it is NULL. Repeating the operation affects zero rows |
+| `restore()` | Clears the timestamp on deleted rows that match the filters |
+| `force_delete()` | Executes a physical DELETE within the current scope. To purge a previously deleted row, use `only_deleted().filter("id", id).force_delete()` |
+| `update`, `updates`, and `save` | Respect the read scope. The default scope protects deleted rows |
+| `delete_sql()`, `restore_sql()`, and `force_delete_sql()` | Show SQL and parameters without running callbacks |
 
-`delete` permanece físico em modelos sem o atributo. `restore` e `only_deleted` exigem uma coluna de exclusão. A chamada `only_deleted().delete()` é rejeitada. Uma alteração em massa continua exigindo um filtro explícito ou `allow_all()`, inclusive com `only_deleted()`. O ORM recusa inserir linhas já marcadas e bloqueia a edição direta do marcador com `update`. `save` ignora essa coluna.
+On models without the attribute, `delete` still removes rows physically. Both `restore` and `only_deleted` require a deletion column. The ORM rejects `only_deleted().delete()`. Bulk changes still require an explicit filter or `allow_all()`, even with `only_deleted()`. The ORM rejects inserts marked as deleted and prevents direct changes to the marker through `update`. The `save` method ignores this column.
 
-A data usa o relógio do banco, com [statement_timestamp e AT TIME ZONE no PostgreSQL](https://www.postgresql.org/docs/current/functions-datetime.html) ou [SYS_EXTRACT_UTC no Oracle](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SYS_EXTRACT_UTC.html). O valor persistido é um TIMESTAMP sem fuso em UTC. As linhas continuam ocupando chaves únicas e mantendo referências. Se precisar reutilizar um identificador de negócio, defina a regra de unicidade no esquema. Uma exclusão lógica não apaga dados pessoais nem aciona cascatas de DELETE.
+The database clock supplies the timestamp through [statement_timestamp and AT TIME ZONE on PostgreSQL](https://www.postgresql.org/docs/current/functions-datetime.html) or [SYS_EXTRACT_UTC on Oracle](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SYS_EXTRACT_UTC.html). The database stores UTC as a TIMESTAMP without a time zone. Deleted rows still occupy unique keys and retain their references. If you need to reuse a business identifier, define the uniqueness rule in your schema. Soft deletes neither erase personal data nor trigger DELETE cascades.
 
-O escopo aplicado à origem não altera o escopo dos descendentes em [preloads](preload.md). Um registro pai excluído pode ser consultado com `with_deleted`, mas os filhos e os vínculos continuam visíveis apenas quando ativos. A restauração do pai não restaura os filhos.
+The source scope does not change the scope of descendants in [preloads](preload.md). You can retrieve a deleted parent with `with_deleted`, but only active children and links remain visible. Restoring a parent leaves its deleted children unchanged.
 
-## Ordem dos hooks
+## Hook order
 
-Todos os métodos retornam `Result<()>` e têm implementação vazia por padrão. Os callbacks recebem modelos ou informações da operação e executam de forma síncrona.
+All methods return `Result<()>` and default to empty implementations. Callbacks run synchronously and receive a model or information about the operation.
 
-| Operação | Ordem |
+| Operation | Order |
 | --- | --- |
-| `create` | `before_save(&mut self)` → `before_create(&mut self)` → INSERT → `after_create(&self)` com ID → `after_save(&self)` |
-| `save` | `before_save(&mut self)` → `before_update(changes)` → UPDATE → `after_update(n)` → `after_save(&self)` se a linha foi atualizada |
-| `update` e `updates` | `before_update(changes)` → UPDATE → `after_update(n)` |
-| `delete` e `force_delete` | `before_delete(permanent)` → instrução → `after_delete(permanent, n)` |
+| `create` | `before_save(&mut self)` → `before_create(&mut self)` → INSERT → `after_create(&self)` with the ID → `after_save(&self)` |
+| `save` | `before_save(&mut self)` → `before_update(changes)` → UPDATE → `after_update(n)` → `after_save(&self)` if the row changed |
+| `update` and `updates` | `before_update(changes)` → UPDATE → `after_update(n)` |
+| `delete` and `force_delete` | `before_delete(permanent)` → SQL statement → `after_delete(permanent, n)` |
 | `restore` | `before_restore()` → UPDATE → `after_restore(n)` |
-| Leitura de modelos | Decodificação → `after_find(&mut self)` → preload das relações |
+| Model read | Decode → `after_find(&mut self)` → preload relationships |
 
-`changes` tem tipo `&[(&str, Value)]`, `n` é o total de linhas afetadas em `u64` e `permanent` é um `bool` que indica remoção física. Os callbacks de alterações parciais e exclusão são funções associadas por comando, inclusive se a contagem for zero. Não carregam cada linha do banco. Para validar alterações parciais implemente `before_update` além de `before_save`. Projeções e SQL manual não disparam hooks.
+`changes` has type `&[(&str, Value)]`, `n` is the number of affected rows as a `u64`, and `permanent` is a `bool` indicating physical deletion. Partial update and deletion callbacks are associated functions. They run once per statement, even when it affects zero rows, without loading each row from the database. To validate partial updates, implement `before_update` as well as `before_save`. Projections and handwritten SQL bypass hooks.
 
-Para `create` e `save` o ORM trabalha sobre uma cópia reconstruída dos campos persistidos. Campos `skip` começam com `Default` e a referência original do chamador permanece intacta. O hook de `save` não pode redirecionar a escrita para outra chave nem trocar o marcador de exclusão. Reserve `after_find` para campos de apresentação e preserve as chaves usadas nos relacionamentos.
+For `create` and `save`, the ORM works on a copy reconstructed from the persisted fields. Fields marked `skip` start with `Default` and the caller's original value remains unchanged. The `save` hook cannot redirect a write to a different key or change the deletion marker. Use `after_find` for display fields and preserve the keys that relationships use.
 
-## Erros e transações
+## Errors and transactions
 
-Uma escrita com hooks usa uma transação própria ou participa da transação de `tx.model`. Os callbacks posteriores ao SQL ainda ocorrem **antes do commit**. Uma falha desfaz a escrita. Em uma transação do chamador, a falha marca a transação para rollback e `commit()` devolve `Error::RollbackOnly` mesmo se o erro do callback for capturado. Propague os erros com `?`. Ao executar [lotes](lotes.md), a regra abrange todos os grupos da chamada.
+A write with hooks starts its own transaction or joins the transaction associated with `tx.model`. Callbacks that follow the SQL statement still run **before commit**. A failure rolls back the write. In a caller-managed transaction, a failure marks the transaction for rollback and `commit()` returns `Error::RollbackOnly` even if the caller catches the callback error. Propagate errors with `?`. For [batch writes](lotes.md), this rule covers every group in the call.
 
-Evite rede, e-mails ou efeitos externos nesses callbacks. O rollback do banco não cancela efeitos externos. Para processamento assíncrono, grave um evento em uma tabela da mesma transação e publique após a confirmação. Confira o [contrato executável](../crates/arara-orm/tests/lifecycle.rs).
+Avoid network requests, email, and other external effects in callbacks. Rolling back the database cannot undo external effects. For asynchronous processing, write an event to a table in the same transaction and publish it after commit. See the [runnable contract test](../crates/arara-orm/tests/lifecycle.rs).

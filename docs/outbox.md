@@ -1,10 +1,12 @@
-# Transactional Outbox
+# Transactional outbox
 
-O objetivo é manter a gravação de negócio e o registro do evento na mesma transação SQL. Se o processo cair após o commit, outro processo poderá consultar a pendência. Uma resposta HTTP de sucesso confirma a gravação no banco. A entrega a Kafka ou RabbitMQ acontece separadamente.
+**English** · [Português (Brasil)](pt-BR/outbox.md) · [All guides](README.md)
 
-## Ativar nas APIs da CLI
+The outbox records a business change and its event in the same SQL transaction. If the process crashes after committing, another process can find the pending event. A successful HTTP response confirms the database write. Delivery to Kafka or RabbitMQ happens separately.
 
-A CLI 0.9 habilita a feature `platform` por padrão nos projetos gerados. O fluxo de outbox depende de `ARARA_OUTBOX=1`. Configure o banco e os tenants como faria para o [CRUD](cli.md). Use uma janela exclusiva de implantação para o DDL, especialmente no Oracle, onde a criação de objetos pode confirmar a transação.
+## Enable the outbox in CLI-generated APIs
+
+The v0.9 CLI enables the `platform` feature by default in generated projects. Set `ARARA_OUTBOX=1` to activate the outbox. Configure the database and tenants as you would for [CRUD](cli.md). Reserve an exclusive deployment window for DDL, especially on Oracle, where creating objects can commit the transaction.
 
 ```sh
 export ARARA_OUTBOX=1
@@ -12,18 +14,18 @@ cargo run -- plan
 cargo run -- migrate
 ```
 
-Confira o plano antes do segundo comando. Cada schema recebe `arara_outbox`, o índice `arara_outbox_due` e a tabela de recibos `arara_inbox`. Os comandos de migração dispensam acesso ao broker. Mantenha a opção ativa em todas as réplicas que processam escritas. O comando `serve` recusa tabelas pendentes e configuração sem destino.
+Review the plan before running the second command. Each schema gets the `arara_outbox` table, the `arara_outbox_due` index, and the `arara_inbox` receipt table. Migration commands run without broker access. Keep the option enabled on every replica that handles writes. The `serve` command refuses to start if table migrations are pending or no destination is configured.
 
 ```sh
 export ARARA_DURABLE_BACKEND=rabbitmq
 export ARARA_DURABLE_PREFIX=loja-prod
-# Exporte ARARA_RABBITMQ_URL a partir de uma fonte de segredos.
+# Export ARARA_RABBITMQ_URL from your secret store.
 cargo run -- serve
 ```
 
-Para Kafka, defina `ARARA_DURABLE_BACKEND=kafka` e configure `ARARA_KAFKA_BROKERS`. Consulte o [barramento persistente](durable.md) para credenciais, grupos e criação de tópicos. Use exatamente o mesmo broker, prefixo e grupos em todos os processos de um conjunto de outboxes. Antes de trocar o destino, drene ou reconcilie as pendências.
+For Kafka, set `ARARA_DURABLE_BACKEND=kafka` and configure `ARARA_KAFKA_BROKERS`. See the [persistent event bus](durable.md) for credentials, groups, and topic creation. Use exactly the same broker, prefix, and groups in all processes serving the same set of outboxes. Drain or reconcile pending events before changing destinations.
 
-Cada criação, alteração e exclusão do CRUD grava um evento usando o tenant já autorizado. Sem multi-tenancy, o tenant é `default`. Uma atualização sem registro não gera evento. O tópico é o caminho da coleção sem a barra inicial. O exemplo mostra a diferença entre o identificador do evento e o do recurso.
+Each CRUD create, update, and delete records an event for the tenant the application has already authorized. Single-tenant applications use `default`. An update that matches no record produces no event. The topic is the collection path without its leading slash. This example illustrates the distinction between the event ID and the resource ID.
 
 ```json
 {
@@ -34,20 +36,20 @@ Cada criação, alteração e exclusão do CRUD grava um evento usando o tenant 
 }
 ```
 
-O campo `event` assume `created`, `updated` ou `deleted`. A integração preserva os canais locais, WebSocket, SSE e o [Redis Pub/Sub](events.md) da versão anterior. Eles continuam recebendo uma notificação de alteração após o commit, sem o ID. Não há confirmação distribuída desses canais pelo worker. O cache é invalidado depois da transação.
+The `event` field contains `created`, `updated`, or `deleted`. Existing local, WebSocket, SSE, and [Redis Pub/Sub](events.md) channels still receive a change notification after commit without the event ID. The worker does not coordinate acknowledgments across those channels. Cache invalidation happens after the transaction.
 
-## Usar fora da CLI
+## Use the outbox without the CLI
 
-Ative `outbox` e o driver `postgres` ou `oracle`. O método `Outbox::new(db, tenant, schema)` aceita um schema previamente autorizado ou `None`. Observe a separação do DDL da operação de negócio.
+Enable `outbox` and either the `postgres` or `oracle` driver. The `Outbox::new(db, tenant, schema)` method accepts a previously authorized schema or `None`. Keep DDL separate from business operations.
 
 ```rust
 use arara::{durable::Event, orm::{Database, Error}, outbox::Outbox};
 use serde_json::json;
 
 let fila = Outbox::new(db.clone(), "acme", Some("loja_a"))?;
-// Fora da requisição, em uma etapa exclusiva de migração.
+// Run this in a dedicated migration step, outside the request handler.
 fila.migrate().await?;
-// Na requisição, use o mesmo tx para todos os comandos.
+// In the request handler, use the same tx for every command.
 fila.transaction(async |tx| {
     let salvo = tx.model::<Pedido>().create(&pedido).await?;
     let evento = Event::new("acme", "pedidos", json!({"id": salvo.id}))
@@ -56,36 +58,36 @@ fila.transaction(async |tx| {
 }).await?;
 ```
 
-Também é possível passar a `enqueue` uma transação já aberta no mesmo banco e schema. Reaproveite a transação recebida, inclusive em savepoints. Uma falha ao inserir o evento invalida o nível transacional. O envelope usa JSONB em PostgreSQL. No Oracle 19c o limite do mapeamento de JSON é de 4.000 bytes para o envelope inteiro. Use uma referência ao recurso para eventos grandes.
+You can also pass `enqueue` an existing transaction on the same database and schema. Reuse the transaction you receive, including inside savepoints. If inserting the event fails, the current transaction level becomes invalid. PostgreSQL stores the envelope as JSONB. On Oracle 19c, the JSON mapping limits the entire envelope to 4,000 bytes. For large events, include a reference to the resource.
 
-Para publicar continuamente, guarde o retorno de `Dispatcher::spawn(vec![fila], bus.clone())?` até o término do servidor. Encerre o dispatcher com `shutdown().await` antes de desligar o barramento. Em um processo próprio, `dispatch_once(&bus)` tenta enviar um evento. O método `dispatch_with` aceita uma função de envio que deve retornar sucesso somente após confirmação do transporte.
+For continuous publishing, keep the value returned by `Dispatcher::spawn(vec![fila], bus.clone())?` until the server stops. Call `shutdown().await` on the dispatcher before shutting down the bus. In a separate process, `dispatch_once(&bus)` attempts to send one event. The `dispatch_with` method accepts a send function that must return success only after the transport confirms delivery.
 
-## Recuperação e duplicatas
+## Recovery and duplicate events
 
-1. O worker procura um evento elegível com `FOR UPDATE SKIP LOCKED`, reserva por 30 segundos usando o relógio do banco e confirma a transação de reserva. Assim, a conexão fica livre durante a chamada ao broker.
-2. A publicação tem prazo de 15 segundos. O worker confirma a mudança de estado apenas se ainda possuir a mesma reserva. Uma confirmação tardia jamais sobrescreve o resultado de uma reserva mais recente.
-3. Falhas de entrega repetem a operação com o mesmo ID. O intervalo começa em um segundo, dobra a cada tentativa e fica limitado a 300 segundos. A 12ª falha leva o evento a `dead`. Um envelope inválido vai diretamente a esse estado.
-4. Se o processo cair depois da confirmação do broker e antes da atualização no banco, o evento pode ser publicado novamente. Reservas expiradas voltam a ser elegíveis. Processos concorrentes e retentativas podem alterar a ordem das entregas.
+1. The worker finds an eligible event using `FOR UPDATE SKIP LOCKED`, claims it for 30 seconds using the database clock, and commits the claim transaction. This frees the database connection during the broker call.
+2. Publishing has a 15-second timeout. The worker commits the state change only if it still owns the same claim. A late confirmation can never overwrite the outcome of a newer claim.
+3. Failed deliveries retry with the same ID. The delay starts at one second and doubles with each attempt up to 300 seconds. The 12th failure moves the event to `dead`. An invalid envelope goes straight to that state.
+4. If the process crashes after broker confirmation and before the database update, it may publish the same event again. Events become eligible when claims expire. Concurrent processes and retries can change delivery order.
 
-Para efeitos no banco do consumidor, use `fila.consume_once("estoque", &evento, async |tx| { ...; Ok(()) }).await?`. A chave única associa tenant, consumidor e ID do evento. A primeira transação bem-sucedida grava o recibo na mesma conexão do efeito. Uma duplicata retorna `Ok(false)` e dispensa repetir o efeito. O consumidor pode confirmar o transporte nos dois casos de sucesso. Em caso de erro, o recibo sofre rollback e o broker pode reenviar. Mantenha nomes de consumidores estáveis e nunca reutilize um ID para outro evento. Efeitos externos, como chamadas de pagamento, precisam de idempotência no próprio destino.
+For changes to the consumer's database, use `fila.consume_once("estoque", &evento, async |tx| { ...; Ok(()) }).await?`. A unique key combines the tenant, consumer, and event ID. The first successful transaction records the receipt on the same connection as the business change. A duplicate returns `Ok(false)` and skips the change. The consumer can acknowledge the message in either success case. On error, the receipt rolls back and the broker can redeliver. Keep consumer names stable and never reuse an ID for another event. External operations, such as payment requests, require idempotency at the destination.
 
-## Operação
+## Operations
 
-| Código SQL | Campo em `snapshot()` | Significado |
+| SQL code | Field in `snapshot()` | Meaning |
 | --- | --- | --- |
-| 0 | `pending` | Aguardando a primeira tentativa ou reativado |
-| 1 | `retrying` | Aguardando o próximo horário após erro |
-| 2 | `published` | Confirmação de publicação persistida |
-| 3 | `dead` | Intervenção necessária |
-| 4 | `delivering` | Reserva em andamento ou expirada aguardando retomada |
+| 0 | `pending` | Waiting for the first attempt or reactivated |
+| 1 | `retrying` | Waiting for the next scheduled attempt after an error |
+| 2 | `published` | Publisher confirmation recorded |
+| 3 | `dead` | Operator intervention required |
+| 4 | `delivering` | Active claim or expired claim awaiting recovery |
 
-A consulta do [Arara Admin](admin.md) agrega os tenants configurados. Depois de corrigir a causa das falhas, um operador com os papéis de cliente `arara:admin:write` e `arara:outbox:retry` pode confirmar o reprocessamento no painel. A ação usa `POST /admin/api/outbox/retry` com o cabeçalho `X-Arara-Confirm: retry-dead` e invoca `Dispatcher::retry_dead` para todos os tenants e mantém os IDs. Cada schema é atualizado de forma independente. Use `Outbox::retry_dead` para um único tenant em código próprio. O reprocessamento da outbox é independente da fila de falhas do consumidor.
+[Arara Admin](admin.md) aggregates results across configured tenants. After fixing the cause of the failures, an operator with both the `arara:admin:write` and `arara:outbox:retry` client roles can confirm a retry in the dashboard. The action calls `POST /admin/api/outbox/retry` with the `X-Arara-Confirm: retry-dead` header and invokes `Dispatcher::retry_dead` across all tenants, preserving event IDs. Each schema updates independently. To retry for a single tenant in your own code, use `Outbox::retry_dead`. Retrying outbox events is independent of the consumer's dead-letter queue.
 
-Os registros e recibos não são removidos automaticamente. Defina retenção conforme o prazo possível de reenvio e a necessidade de auditoria. Apagar um recibo cedo permite repetir o efeito de uma mensagem antiga. Evite incluir segredos ou dados pessoais nos eventos.
+Records and receipts remain in the database until you remove them. Set retention according to the longest possible redelivery window and your audit requirements. Deleting a receipt too soon can allow an old message to repeat a business operation. Keep secrets and personal data out of events.
 
-## Executar a demonstração
+## Run the demo
 
-O [exemplo](../examples/outbox.rs) usa PostgreSQL descartável. Configure a conexão e o broker. O exemplo usa o grupo `default` e aceita os dois transportes.
+The [example](../examples/outbox.rs) uses a disposable PostgreSQL database. Configure the connection and broker. The example uses the `default` group and supports both transports.
 
 ```sh
 export ARARA_DURABLE_GROUPS=default
@@ -101,9 +103,9 @@ demo=./target/debug/examples/outbox
 "$demo" status
 ```
 
-O comando `create` grava o pedido sem conectar ao broker. Para testar a recuperação, execute `dispatch` com o broker de teste indisponível. Confira `retrying` em `status`. Restaure a conexão e repita `dispatch` após o prazo da nova tentativa. O comando `consume` processa um evento e grava uma reserva com a proteção de recibo.
+The `create` command writes the order without connecting to the broker. To test recovery, run `dispatch` while the test broker is offline. Check `status` for `retrying`. Restore the connection and repeat `dispatch` after the retry delay. The `consume` command processes one event and writes a reservation using a receipt to prevent duplicates.
 
-Os testes usam schemas PostgreSQL temporários. Configure `ARARA_POSTGRES_URL` e os parâmetros de TLS necessários para um banco de teste com permissão para criar schemas.
+The tests use temporary PostgreSQL schemas. Configure `ARARA_POSTGRES_URL` and the required TLS parameters for a test database where the user can create schemas.
 
 ```sh
 cargo test --locked -p arara --no-default-features --features outbox --lib outbox::

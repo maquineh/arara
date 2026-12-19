@@ -1,19 +1,21 @@
-# Event Bus persistente com Kafka ou RabbitMQ
+# Persistent event bus with Kafka or RabbitMQ
 
-A feature `durable` oferece `arara::durable::DurableBus`. Cada barramento usa um broker. A entrega pode se repetir. Grave o efeito de negócio e a chave de deduplicação na mesma transação. O [Transactional Outbox](outbox.md) fornece `Outbox::consume_once` para esse caso. Para mensagens transitórias destinadas a WebSocket e SSE, a [ponte Redis](events.md) continua disponível.
+**English** · [Português (Brasil)](pt-BR/durable.md) · [All guides](README.md)
 
-## Executar em desenvolvimento
+The `durable` feature provides `arara::durable::DurableBus`. Each bus uses one broker. Messages can arrive more than once, so record the business effect and the deduplication key in the same transaction. The [transactional outbox](outbox.md) provides `Outbox::consume_once` for this purpose. For transient WebSocket and SSE messages, use the [Redis bridge](events.md).
 
-Use um broker descartável. Para compilar a feature em Linux, instale um compilador C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib. O `rdkafka-sys` compila a librdkafka a partir do código-fonte. A CLI da v0.9 habilita a feature `platform` por padrão e já inclui o [exemplo](../examples/durable.rs).
+## Run in development
 
-**RabbitMQ** precisa de um vhost em que a credencial possa declarar filas duráveis, publicar e consumir. Informe a URL por variável de ambiente. No exemplo local a conta guest é restrita ao loopback.
+Use a disposable broker. To build the feature on Linux, install C and C++ compilers, Make, pkg-config, and the OpenSSL and zlib development packages. The `rdkafka-sys` crate builds librdkafka from source. The v0.9 CLI enables the `platform` feature by default and includes the [example](../examples/durable.rs).
+
+**RabbitMQ** requires a virtual host where the account can declare durable queues, publish, and consume. Set the URL through an environment variable. In the local example, the guest account is restricted to loopback.
 
 ```sh
 export ARARA_DURABLE_BACKEND=rabbitmq
 export ARARA_RABBITMQ_URL='amqp://guest:guest@127.0.0.1:5672/%2f'
 ```
 
-**Kafka** precisa de um cluster acessível nos endereços anunciados pelos brokers. Para o teste local, permita a criação automática de tópicos. Em produção, prefira provisionar os tópicos e as permissões antecipadamente.
+**Kafka** requires a cluster reachable at the addresses advertised by the brokers. Allow automatic topic creation for this local test. In production, provision topics and permissions in advance.
 
 ```sh
 export ARARA_DURABLE_BACKEND=kafka
@@ -21,7 +23,7 @@ export ARARA_KAFKA_BROKERS=127.0.0.1:9092
 export ARARA_KAFKA_TLS=0
 ```
 
-Com um dos dois conjuntos de variáveis, execute a partir da raiz do framework. O produtor encerra antes da leitura. Cada consumidor lê uma cópia, confirma o processamento e encerra. Os dois retornam o mesmo ID, sem exibir o corpo do evento.
+After setting either group of variables, run the following commands from the framework root. The producer exits before either consumer starts reading. Each consumer reads one copy, acknowledges processing, and exits. Both return the same ID without printing the event body.
 
 ```sh
 export ARARA_DURABLE_PREFIX=loja-dev
@@ -31,24 +33,24 @@ cargo run --locked --no-default-features --features durable --example durable --
 cargo run --locked --no-default-features --features durable --example durable -- receber acme pedidos auditoria
 ```
 
-Em uma aplicação gerada por `arara new`, use `cargo run --example durable -- enviar acme pedidos` e a mesma forma para `receber`. Ao consumir uma notificação do CRUD, informe o mesmo prefixo da API, o tenant autorizado e o nome da coleção, por exemplo `produtos`. O tenant de uma aplicação sem multi-tenancy é `default`.
+In an application created with `arara new`, run `cargo run --example durable -- enviar acme pedidos` and use the same command with `receber` to consume. For CRUD notifications, use the same prefix as the API, the authorized tenant, and the collection name, such as `produtos`. Single-tenant applications use `default` as the tenant.
 
-## Configuração
+## Configuration
 
-| Variável | Comportamento |
+| Variable | Behavior |
 | --- | --- |
-| `ARARA_DURABLE_BACKEND` | `kafka` ou `rabbitmq`. A ausência mantém o barramento desativado |
-| `ARARA_DURABLE_PREFIX` | Prefixo único por aplicação e ambiente. Padrão `arara` em `DurableBus::from_env()`. O comando `serve` usa `from_env_for` com o nome do projeto |
-| `ARARA_DURABLE_GROUPS` | De 1 a 32 grupos distintos, separados por vírgula. Padrão `default`. Configure os mesmos grupos nos produtores e nas réplicas de consumo |
-| `ARARA_RABBITMQ_URL` | URL `amqp://` ou `amqps://` com vhost. Use AMQPS fora do teste local |
-| `ARARA_KAFKA_BROKERS` | Lista `host:porta,host:porta`. IPv6 usa colchetes. Sem credenciais na lista |
-| `ARARA_KAFKA_TLS` | `1` por padrão. Reserve `0` para testes isolados sem autenticação |
-| `ARARA_KAFKA_USERNAME` e `ARARA_KAFKA_PASSWORD` | O par ativa SASL/SCRAM-SHA-512. Requer TLS e ambos os valores |
-| `ARARA_OUTBOX` | `1` habilita a gravação transacional dos eventos do CRUD. Requer migrations e broker configurado no comando `serve` |
+| `ARARA_DURABLE_BACKEND` | `kafka` or `rabbitmq`. Leave unset to disable the bus |
+| `ARARA_DURABLE_PREFIX` | Unique prefix per application and environment. `DurableBus::from_env()` defaults to `arara`. The `serve` command calls `from_env_for` with the project name |
+| `ARARA_DURABLE_GROUPS` | 1–32 distinct groups separated by commas. Defaults to `default`. Configure the same groups on producers and consumer replicas |
+| `ARARA_RABBITMQ_URL` | `amqp://` or `amqps://` URL with a virtual host. Use AMQPS outside local tests |
+| `ARARA_KAFKA_BROKERS` | Comma-separated addresses in `host:port,host:port` form. Enclose IPv6 addresses in brackets. Omit credentials |
+| `ARARA_KAFKA_TLS` | Defaults to `1`. Reserve `0` for isolated tests without authentication |
+| `ARARA_KAFKA_USERNAME` and `ARARA_KAFKA_PASSWORD` | Together these enable SASL/SCRAM-SHA-512. Requires TLS and both values |
+| `ARARA_OUTBOX` | Set to `1` to record CRUD events transactionally. Requires migrations and a broker configured for `serve` |
 
-O construtor valida a configuração sem aguardar a disponibilidade do broker. Assim a API pode aceitar transações e manter os eventos pendentes no banco durante uma queda. Ativar só o barramento registra `Inject<DurableBus>` e os contadores no Admin. Para publicação automática do CRUD, ative também a outbox. Use segredos distintos por ambiente e limite as credenciais aos recursos necessários.
+The constructor validates the configuration without waiting for the broker to become available. During an outage, the API can still accept transactions and keep pending events in the database. Enabling the bus alone registers `Inject<DurableBus>` and counters in Admin. To publish CRUD events automatically, enable the outbox as well. Use separate secrets for each environment and limit credentials to the resources they need.
 
-## Publicar e consumir
+## Publish and consume
 
 ```rust
 use arara::durable::{DurableBus, Event, HandlerError};
@@ -67,7 +69,7 @@ async fn exemplo(bus: &DurableBus) -> Result<(), arara::durable::Error> {
             if pedido.numero == 0 {
                 return Err(HandlerError::Reject);
             }
-            // Substitua pela operação idempotente no banco antes de retornar Ok.
+            // Replace this with an idempotent database operation before returning Ok.
             Ok(())
         },
         async { let _ = tokio::signal::ctrl_c().await; },
@@ -75,30 +77,30 @@ async fn exemplo(bus: &DurableBus) -> Result<(), arara::durable::Error> {
 }
 ```
 
-`Event::new` aceita `serde_json::Value`. `Event::typed` serializa um tipo Rust. O envelope JSON contém `id`, `tenant`, `topic` e `data` e tem limite de 256 KiB. ID, tenant, tópico e grupo aceitam de 1 a 128 caracteres ASCII entre letras, números, ponto, hífen e sublinhado. O prefixo aceita até 64 caracteres, começando por letra ou número. O namespace `amq.` e o prefixo `amq` são reservados.
+`Event::new` accepts a `serde_json::Value`. `Event::typed` serializes a Rust type. The JSON envelope contains `id`, `tenant`, `topic`, and `data` and has a 256 KiB limit. IDs, tenants, topics, and groups accept 1–128 ASCII letters, digits, periods, hyphens, or underscores. The prefix accepts up to 64 characters and must start with a letter or digit. The `amq.` namespace and the `amq` prefix are reserved.
 
-A aplicação autoriza o tenant antes de publicar e escolhe os escopos dos consumidores a partir de configuração confiável. O consumidor verifica o tenant e o tópico do envelope antes de chamar o handler. O nome físico separa rotas. A proteção de acesso depende das ACLs do broker.
+The application authorizes the tenant before publishing and selects consumer scopes from trusted configuration. The consumer checks the tenant and topic in the envelope before calling the handler. Physical names separate routes. Broker ACLs enforce access control.
 
-| Retorno do handler | Efeito |
+| Handler result | Effect |
 | --- | --- |
-| `Ok(())` | Confirma a mensagem no RabbitMQ ou o próximo offset da partição Kafka |
-| `Err(HandlerError::Retry)` | Encerra o consumo com `Error::Retry` sem ACK nem commit. Reinicie o consumidor com espera progressiva para reentregar |
-| `Err(HandlerError::Reject)` | Aguarda confirmação da cópia na quarentena do grupo antes de confirmar o original |
+| `Ok(())` | Acknowledges the RabbitMQ message or commits the next offset for the Kafka partition |
+| `Err(HandlerError::Retry)` | Stops consumption with `Error::Retry` without acknowledging or committing. Restart the consumer with backoff for redelivery |
+| `Err(HandlerError::Reject)` | Waits for confirmation that the group's dead-letter destination received a copy before acknowledging the original |
 
-Eventos inválidos também vão à quarentena. A falha ao copiar mantém o original sem confirmação. A chamada `consume` processa um evento por vez e termina a entrega atual quando o sinal de parada chega. Defina prazos para o handler menores que o intervalo máximo de polling do Kafka. Supervisione o processo ou reinicie o consumo em caso de erro. Ao encerrar o serviço, sinalize a parada, aguarde as tarefas e chame `bus.shutdown().await`.
+Invalid events also go to the dead-letter destination. If the copy fails, the original remains unacknowledged. A call to `consume` handles one event at a time and finishes the current delivery when the stop signal arrives. Set handler deadlines shorter than Kafka's maximum poll interval. Supervise the process or restart consumption on error. At service shutdown, signal a stop, wait for the tasks, then call `bus.shutdown().await`.
 
-## Persistência, retenção e destinos físicos
+## Persistence, retention, and physical destinations
 
-- **RabbitMQ** declara uma fila durável por tenant, tópico e grupo e publica com `delivery_mode=2` e `mandatory=true`. Exige um ACK sem devolução para cada grupo. As filas de grupos configurados recebem mensagens mesmo sem consumidores ativos. Incluir um grupo novo vale para as publicações seguintes. Remover o grupo não exclui nem esvazia a fila existente. Uma falha depois da confirmação de parte das filas pode gerar duplicatas ao reenviar.
-- **Kafka** publica uma vez por evento com `acks=all`, idempotência do produtor e chave igual ao ID do evento. Cada grupo consome o mesmo tópico com commits explícitos. Grupos novos começam no offset mais antigo disponível. Eventos fora da retenção podem se perder. Ajuste particionamento, replicação, retenção e mínimo de réplicas sincronizadas no cluster. Não há ordenação global entre partições.
-- **Confirmação** de publicação significa que o broker aceitou os dados nas condições configuradas. Não comprova que o consumidor executou a operação. O prazo de publicação é de dez segundos. Após timeout ou desconexão, retente com o mesmo ID. Não há garantia de efeito único entre banco e broker.
-- **Contadores** de `snapshot()` são locais ao processo. Incluem eventos publicados, consumidos, falhas, retentativas, rejeições e estado de encerramento. Para filas pendentes e lag por partição, consulte as métricas do broker.
+- **RabbitMQ** declares a durable queue for each tenant, topic, and group combination. It publishes with `delivery_mode=2` and `mandatory=true` and requires an ACK with no returned message for every group. Configured queues receive messages even without active consumers. A new group receives subsequent publications. Removing a group leaves its queue and existing messages intact. If only some queues confirm before a failure, resending may create duplicates.
+- **Kafka** publishes once per event with `acks=all`, producer idempotence, and the event ID as the key. Each group consumes the same topic with explicit commits. New groups start at the earliest available offset. Events outside the retention window can be lost. Configure partitioning, replication, retention, and the minimum number of in-sync replicas on the cluster. Ordering applies within a partition only.
+- **Publisher confirmation** means the broker accepted the data under the configured conditions. The consumer may still have work to do. The publish timeout is ten seconds. After a timeout or disconnect, retry with the same ID. The database and broker offer no joint guarantee of exactly-once effects.
+- **Counters** from `snapshot()` are local to the process. They track events published and consumed, failures, retries, rejections, and shutdown status. Consult broker metrics for queue depth and per-partition lag.
 
-Para provisionar recursos, chame `bus.destination(tenant, topic, group)?` e `bus.dead_destination(tenant, topic, group)?`. O nome base é `<prefixo>.events.v1.<digest>`. O digest é SHA-256 hexadecimal minúsculo do texto ASCII `tenant:topic:group`. Os dois-pontos separam os campos sem ambiguidade. A fila RabbitMQ e o ID de grupo Kafka usam o digest completo. O tópico Kafka usa o digest de `tenant:topic:`, com o último campo vazio, para compartilhar o log entre os grupos. A quarentena de cada grupo usa o digest completo e o sufixo `.dead`.
+For provisioning, call `bus.destination(tenant, topic, group)?` and `bus.dead_destination(tenant, topic, group)?`. The base name is `<prefix>.events.v1.<digest>`. The digest is the lowercase hexadecimal SHA-256 hash of the ASCII string `tenant:topic:group`. Colons separate the fields unambiguously. The RabbitMQ queue and Kafka group ID use the full digest. The Kafka topic uses the digest of `tenant:topic:` with an empty last field so groups share the log. Each group's dead-letter destination uses the full digest and the suffix `.dead`.
 
-## Testes de integração
+## Integration tests
 
-Use um Kafka descartável em rede de teste, sem TLS e com criação automática de tópicos, ou um vhost RabbitMQ descartável. Os testes deixam filas e tópicos com prefixos aleatórios. Defina `ARARA_KAFKA_TEST_BROKERS` ou `ARARA_RABBITMQ_TEST_URL` conforme o comando.
+Use either a disposable Kafka cluster on a test network with TLS off and automatic topic creation enabled, or a disposable RabbitMQ virtual host. The tests leave queues and topics with random prefixes in place. Set `ARARA_KAFKA_TEST_BROKERS` or `ARARA_RABBITMQ_TEST_URL` for the command you run.
 
 ```sh
 cargo test --locked -p arara --no-default-features --features durable --test durable
@@ -106,4 +108,4 @@ cargo test --locked -p arara --no-default-features --features durable --test dur
 cargo test --locked -p arara --no-default-features --features durable --test durable -- --ignored rabbitmq_live
 ```
 
-Os [testes](../tests/durable.rs) publicam sem consumidor, fecham o produtor, interrompem o consumo sem ACK e verificam a reentrega do mesmo ID por outro cliente. Conferem também grupos independentes, dois tenants e o conteúdo físico da quarentena.
+The [tests](../tests/durable.rs) publish before any consumer starts, close the producer, interrupt consumption before acknowledgment, and verify that another client receives the same ID. They also verify independent groups, two tenants, and the contents of the actual dead-letter destination.

@@ -1,27 +1,31 @@
-# API estável da série 1.x
+# API compatibility in Arara 1.x
 
-A API 1.x preserva a forma de construir o servidor, os contratos de um recurso gerado e os comandos públicos da CLI. Alterar o banco, a configuração de segurança ou a definição de um recurso pode modificar o contrato da sua aplicação. Versione os arquivos exportados junto com o código para identificar essas mudanças.
+**English** · [Português (Brasil)](pt-BR/estabilidade.md) · [All guides](README.md)
 
-| Superfície | Compromisso de compatibilidade |
+The 1.x series preserves the public server API, the contracts of generated resources and the CLI's documented commands. Changes to your database, security settings or resource definitions can change your application's contract. Commit the exported files alongside your code so you can review those changes.
+
+| Surface | Compatibility policy |
 | --- | --- |
-| Rust | Os tipos, métodos, traits e macros públicos documentados do framework e suas assinaturas seguem SemVer. Os nomes de importação continuam sendo `arara` e `arara::orm` |
-| HTTP | Rotas CRUD, códigos de sucesso, formato dos erros, DTO, paginação, `X-Request-ID`, cabeçalho de tenant e papéis necessários permanecem compatíveis para o mesmo recurso e configuração |
-| GraphQL | Nomes dos campos, tipos, nulabilidade, argumentos e serialização de `ID` e `Long` em texto são preservados |
-| CLI e SDKs | Os comandos documentados, nomes e parâmetros dos métodos gerados para um contrato idêntico permanecem disponíveis. O formato do arquivo gerado e a ordem dos campos podem mudar |
-| Dados | Migrations são explícitas. Revise `plan` antes de `migrate`. O servidor verifica o esquema antes de servir |
+| Rust | The documented public types, methods, traits, macros and their signatures follow semantic versioning. Imports remain `arara` and `arara::orm` |
+| HTTP | With the same resource and configuration, CRUD routes, success codes, error format, DTOs, pagination, `X-Request-ID`, tenant header and required roles remain compatible |
+| GraphQL | Field names, types, nullability, arguments and string serialization of `ID` and `Long` stay consistent |
+| CLI and SDKs | Documented commands and generated method names and parameters remain available for an identical contract. File formatting and field order can change |
+| Data | Migrations are explicit. Review `plan` before running `migrate`. The server checks the schema at startup |
 
-Correções entram em versões patch. Acréscimos compatíveis entram em versões minor. Uma remoção de API estável exige uma versão major e um guia de migração. Uma correção de segurança pode recusar uma entrada antes tolerada e será registrada na descrição da versão. Os crates independentes de banco e ORM seguem suas próprias versões 0.4.x. O recurso `arara.dev/v1alpha1` do [Operator](operator.md), o HTML dos painéis, o texto de diagnóstico e as integrações internas de terceiros não têm contrato de estabilidade 1.x.
+Patch releases contain fixes. Minor releases can add compatible functionality. Removing a stable API requires a major release and a migration guide. A security fix may reject previously accepted input. The release notes will document such a change.
 
-## Como revisar alterações
+The independent database and ORM crates follow their own 0.4.x versions. The 1.x contract excludes the [Operator's](operator.md) `arara.dev/v1alpha1` resource, dashboard HTML, diagnostic wording and internal third-party integrations.
 
-O [teste de consumidor](../tests/stable_api.rs) usa a biblioteca pública e compara os documentos reais com os contratos de referência da [API REST](../tests/contracts/openapi.json) e do [GraphQL](../tests/contracts/schema.graphql). A versão em `info.version` é normalizada. O teste de ponta a ponta compara a saída dos dois comandos `export` com os arquivos servidos pelo [portal](portal.md), mesmo com o Vault inacessível durante a exportação.
+## Review a change
+
+The [consumer test](../tests/stable_api.rs) exercises the public Rust API and compares generated documents against the [REST](../tests/contracts/openapi.json) and [GraphQL](../tests/contracts/schema.graphql) baselines. It normalizes `info.version`. The end-to-end test checks that both `export` commands match what the [portal](portal.md) serves, even if Vault is unreachable during export.
 
 ```sh
 cargo test --locked --all-features --test stable_api
 cargo test --locked -p arara-cli
 ```
 
-Para reconstruir as referências, siga o fluxo abaixo na raiz do repositório com um diretório temporário novo. O exemplo usa dois tenants e limite habilitado. Nenhum serviço precisa estar em execução.
+Run these commands from the repository root to regenerate the reference documents in a new temporary directory. The example configures two tenants and a rate limit. It requires no running services.
 
 ```sh
 cargo build -p arara-cli --locked
@@ -35,11 +39,11 @@ cargo run -- export openapi > openapi.json
 cargo run -- export graphql > schema.graphql
 ```
 
-Revise diferenças de tipo, campos obrigatórios, novos códigos HTTP e escopos de permissão antes de aceitar alterações nas referências. Uma comparação de documentos cobre o recurso de referência. Mantenha também os testes dos clientes reais.
+Review type changes, required fields, HTTP codes and permission scopes before updating a baseline. This comparison covers the reference resource. Keep integration tests for the clients your application actually serves.
 
-## Atualização da v0.9
+## Upgrade from v0.9
 
-1. Substitua a tag Git por `v1.0.0` ou atualize a cópia local. Reinstale a [CLI](cli.md).
-2. Gere uma aplicação temporária com o mesmo driver. Compare `src/main.rs`, as features e os manifestos. Preserve os recursos existentes. Para ter a exportação offline, chame `app.export_from_args()?` antes de abrir pools. Para o [Vault](vault.md), execute `bootstrap_sync` antes de iniciar o runtime Tokio.
-3. Ative a [auditoria](audit.md) primeiro no planejamento e na migração. Forneça a chave apenas ao servidor. Por padrão, audit, portal e GraphQL permanecem desligados.
-4. Confirme a política de exposição do portal. Gere os [SDKs](sdk.md), compile os consumidores e revise os contratos antes de liberar o tráfego.
+1. Change your Git tag to `v1.0.0` or update your local checkout. Reinstall the [CLI](cli.md).
+2. Generate a temporary application with the same driver. Compare `src/main.rs`, features and manifests. Keep your existing resources. To export without a database, call `app.export_from_args()?` before opening connection pools. For [Vault](vault.md), call `bootstrap_sync` before starting the Tokio runtime.
+3. Enable [auditing](audit.md) when planning and applying migrations. Provide the audit key only to the server. Auditing, the portal and GraphQL are off by default.
+4. Review who can access the portal. Generate the [SDKs](sdk.md), compile your clients and check the contracts before routing traffic to the new version.

@@ -1,36 +1,38 @@
-# Carga da API gerada
+# Load testing the generated API
 
-O [gerador](../perf/stack.py) mede a aplicação `loja` em modo `release` com PostgreSQL via TLS, Keycloak, cache Redis e auditoria HTTP e SQL. O [benchmark de rotas](performance.md) continua disponível para medir o custo das rotas em memória.
+**English** · [Português (Brasil)](pt-BR/carga-integrada.md) · [All guides](README.md)
 
-## Referência local da v1.0.0
+The [load generator](../perf/stack.py) exercises a `release` build of `loja` with PostgreSQL over TLS, Keycloak, Redis caching, and HTTP and SQL auditing. Use the [router benchmark](performance.md) to measure the cost of in-memory routes.
 
-Foram **18.432 requisições medidas sem falhas**. Com 16 clientes, a mediana de vazão foi de 7.484,52 respostas válidas por segundo. O p95 das consultas ao produto ficou em 1,465 ms com `HIT` e em 3,613 ms com `MISS`, reunindo as três rodadas desse nível.
+## Local results for v1.0.0
 
-Cada coluna da tabela mostra a mediana das três rodadas. Os [resultados por rodada e operação](../perf/stack-reference.json) trazem os tempos em nanossegundos.
+All **18,432 measured requests passed**. With 16 clients, median throughput reached 7,484.52 valid responses per second. Across the three runs at that concurrency, p95 product lookup latency was 1.465 ms for a `HIT` and 3.613 ms for a `MISS`.
 
-| Clientes | Respostas válidas/s | p50 (ms) | p95 (ms) | p99 (ms) | Falhas |
+The table shows the median of each metric across three runs. The [results by run and operation](../perf/stack-reference.json) report times in nanoseconds.
+
+| Clients | Valid responses/s | p50 (ms) | p95 (ms) | p99 (ms) | Failures |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1.224,22 | 0,550 | 1,465 | 3,812 | 0 |
-| 8 | 5.805,38 | 1,071 | 2,048 | 3,153 | 0 |
-| 16 | 7.484,52 | 1,583 | 2,828 | 3,334 | 0 |
+| 1 | 1,224.22 | 0.550 | 1.465 | 3.812 | 0 |
+| 8 | 5,805.38 | 1.071 | 2.048 | 3.153 | 0 |
+| 16 | 7,484.52 | 1.583 | 2.828 | 3.334 | 0 |
 
-A auditoria registrou 19.218 acessos, contando 768 requisições de aquecimento, uma consulta ao OpenAPI, uma tentativa sem credencial e 16 criações de produto. As 4.816 gravações, incluindo as criações e atualizações de aquecimento, coincidiram com a trilha SQL. Os 16 registros finais conferiram com os valores esperados.
+The audit log recorded 19,218 requests, including 768 warm-up requests, one OpenAPI request, one unauthenticated attempt, and 16 product creations. All 4,816 writes, including the initial inserts and warm-up updates, matched the SQL audit trail. All 16 final records matched the expected values.
 
-O ensaio curto usou Linux, Rust 1.98.0, Python 3.12.16, aiohttp 3.14.5, Keycloak 26.4.2, Redis 7.4.8 e PostgreSQL 17.12 com TLS 1.3. Cliente, API e serviços compartilharam a mesma máquina. A vazão com 16 clientes variou de 6.562,47 a 7.903,24 respostas/s. Estes números descrevem a execução local com carga sincronizada. Para dimensionar produção, meça por períodos mais longos com a rede, a proporção de escritas e a concorrência reais.
+This short test ran on Linux with Rust 1.98.0, Python 3.12.16, aiohttp 3.14.5, Keycloak 26.4.2, Redis 7.4.8, and PostgreSQL 17.12 over TLS 1.3. The client, API, and services shared a machine. With 16 clients, throughput ranged from 6,562.47 to 7,903.24 responses/s. These results describe a synchronized local workload. For production capacity planning, run longer tests with realistic network conditions, write ratios, and concurrency.
 
-## Como reproduzir
+## Reproduce the test
 
-Use Linux com Rust, Python 3.12, `psql`, Java 21 e uma distribuição limpa do Keycloak descompactada, conforme o [roteiro da API](testes-api.md). Prepare PostgreSQL com TLS e Redis descartáveis. Execute os comandos na raiz do Arara.
+Use Linux with Rust, Python 3.12, `psql`, Java 21, and a freshly unpacked Keycloak distribution as described in the [API test guide](testes-api.md). Set up disposable instances of PostgreSQL with TLS and Redis. Run the commands from the Arara repository root.
 
-| Variável | Valor esperado |
+| Variable | Expected value |
 | --- | --- |
-| `KEYCLOAK_HOME` | Caminho da distribuição sem banco local nem integrações externas |
-| `ARARA_POSTGRES_URL` | `postgresql://usuario:senha@127.0.0.1:5432/arara_test?sslmode=require`, com credenciais de teste injetadas pelo ambiente e permissão para criar schemas |
-| `ARARA_POSTGRES_CA` | Caminho do certificado PEM confiável para o servidor com IP `127.0.0.1` |
-| `ARARA_REDIS_URL` | `redis://127.0.0.1:6379`, com a porta do Redis de teste |
-| `ARARA_STACK_REPORT` | Opcional. Arquivo novo para o relatório, por padrão `stack-results.json` |
+| `KEYCLOAK_HOME` | Path to a distribution without a local database or external integrations |
+| `ARARA_POSTGRES_URL` | `postgresql://usuario:senha@127.0.0.1:5432/arara_test?sslmode=require` with test credentials supplied through the environment and permission to create schemas |
+| `ARARA_POSTGRES_CA` | Path to a trusted PEM certificate for the server at `127.0.0.1` |
+| `ARARA_REDIS_URL` | `redis://127.0.0.1:6379` with the port of the test Redis instance |
+| `ARARA_STACK_REPORT` | Optional. A new report file, defaulting to `stack-results.json` |
 
-O [executor](../tests/stack_load.py) restringe destinos a `127.0.0.1` com porta explícita. A API escuta em porta aleatória. O cliente HTTP ignora proxies do ambiente e não segue redirecionamentos. Use um usuário exclusivo do banco de teste. Codifique os caracteres reservados das credenciais na URL.
+The [runner](../tests/stack_load.py) restricts destinations to `127.0.0.1` with an explicit port. The API listens on a random port. The HTTP client ignores proxy environment variables and does not follow redirects. Use a dedicated test database user. Percent-encode any reserved characters in the URL credentials.
 
 ```sh
 set -eu
@@ -53,23 +55,23 @@ arara new "$work/loja" --db postgres --arara-path "$PWD"
 ARARA_CLI_E2E=1 ARARA_STACK_LOAD=1 python3 tests/keycloak_e2e.py "$work/target/release/loja"
 ```
 
-Com `ARARA_STACK_LOAD=1`, o [roteiro do Keycloak](../tests/keycloak_e2e.py) executa somente a carga integrada. Ele cria um realm temporário e emite os tokens de leitor e editor antes da medição. Cada requisição autenticada passa pela validação do token e autorização do tenant `acme`. A emissão de tokens fica fora da vazão medida.
+With `ARARA_STACK_LOAD=1`, the [Keycloak script](../tests/keycloak_e2e.py) runs only the integrated load test. It creates a temporary realm and issues reader and writer tokens before measurement starts. Each authenticated request goes through token validation and authorization for the `acme` tenant. Throughput excludes token issuance.
 
-O executor cria um schema aleatório, aplica as migrations e inicia o servidor com GraphQL e auditoria habilitados. O cache usa prefixo exclusivo e expiração. Ao encerrar, o executor remove o schema de teste e descarta a chave de auditoria e o log HTTP temporário. Um encerramento forçado pode impedir a limpeza. Descarte os serviços depois do teste.
+The runner creates a randomly named schema, applies migrations, and starts the server with GraphQL and auditing enabled. Cache keys use a unique prefix and expire automatically. On shutdown, the runner drops the test schema and discards the audit key and temporary HTTP log. Forced termination may prevent cleanup. Discard the test services after the run.
 
-## O que é medido
+## What the test measures
 
-A preparação confere os três recursos no OpenAPI, exige HTTP 401 sem token e cria 16 produtos. A carga usa um produto por cliente e muda seu preço em cada ciclo. As gravações ocorrem em paralelo. O grupo espera todas as gravações antes das leituras, pois uma nova geração do cache de produtos invalida inclusive os outros IDs. Se a geração mudar durante a consulta, o serviço pode responder `BYPASS`. A sincronização permite exigir resultados precisos de `MISS` e `HIT`.
+Setup checks that OpenAPI lists all three resources, requires HTTP 401 for a request without a token, and creates 16 products. Each client gets its own product and changes its price on every cycle. Clients write in parallel, then wait for all writes to finish before reading. A new product cache generation invalidates entries for other IDs too. If the generation changes during a lookup, the service may return `BYPASS`. Synchronizing the clients lets the test check for specific `MISS` and `HIT` responses.
 
-| Etapa | Verificação |
+| Step | Expected result |
 | --- | --- |
-| `PUT /produtos/{id}` | O editor recebe os campos e o novo preço |
-| `GET /produtos/{id}` | O leitor recebe os mesmos campos com `X-Arara-Cache: MISS` |
-| `POST /graphql` | `produtosById` retorna o registro atualizado, com ID e preço como strings, sem erros e com `Cache-Control: no-store` |
-| `GET /produtos/{id}` | O leitor recebe os mesmos campos com `X-Arara-Cache: HIT` |
+| `PUT /produtos/{id}` | The writer receives the product fields and the new price |
+| `GET /produtos/{id}` | The reader receives the same fields with `X-Arara-Cache: MISS` |
+| `POST /graphql` | `produtosById` returns the updated record with ID and price as strings, no errors, and `Cache-Control: no-store` |
+| `GET /produtos/{id}` | The reader receives the same fields with `X-Arara-Cache: HIT` |
 
-Cada nível de 1, 8 e 16 clientes começa com 256 requisições de aquecimento. Depois, três rodadas de 2.048 requisições por nível perfazem **18.432 requisições medidas**. A vazão é o número de respostas válidas dividido pelo tempo da rodada, incluindo as esperas entre etapas. A latência de cada tentativa vai do envio até a leitura do corpo. Os percentis usam a posição inteira imediatamente superior, incluindo falhas. Em `by_operation`, cada distribuição combina as três rodadas do nível.
+Each concurrency level (1, 8, and 16 clients) starts with 256 warm-up requests. Three runs of 2,048 requests at each level yield **18,432 measured requests**. Throughput is the number of valid responses divided by the run duration, including waits between steps. Latency runs from sending the request through reading the response body. Percentiles use the nearest-rank method and include failed attempts. The distributions in `by_operation` pool all three runs at each level.
 
-Erros de transporte, timeout de 3 segundos, status incorreto, JSON inválido, dados divergentes ou estado inesperado do cache reprovam o teste. O p95 por rodada precisa ficar em até 2 segundos. Esse limite amplo serve para detectar regressões graves. O processo retorna código diferente de zero em caso de falha. Falhas de preparação ou aquecimento interrompem o teste antes de gerar o relatório.
+Transport errors, 3-second timeouts, unexpected status codes, invalid JSON, incorrect data, and unexpected cache states all fail the test. Each run must keep p95 at or below 2 seconds. This generous limit catches severe regressions. The process exits with a nonzero status on failure. Setup or warm-up failures stop the test before it generates a report.
 
-Após a carga, o executor compara os dados finais pelo `psql` com TLS `verify-full`. Confere também os IDs únicos dos acessos HTTP, o acesso negado e a correspondência entre a requisição, o método e o ator de cada escrita e a auditoria transacional. O relatório registra apenas contagens dessa conferência.
+After the test, the runner uses `psql` with TLS `verify-full` to compare the final data against expected values. It also checks that HTTP request IDs are unique, that the unauthorized request was denied, and that each write's request ID, method, and actor match the transactional audit trail. The report includes only aggregate counts from these checks.

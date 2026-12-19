@@ -70,10 +70,10 @@ def prepare(output):
         package = manifest(dest)["package"]
         (output / folder / "README.md").write_text(
             f"# {package['name']} {package['version']}\n\n{package['description']}.\n\n"
-            "Parte do projeto [Arara](https://github.com/maquineh/arara). "
-            "Uso sob MIT ou Apache-2.0.\n\n"
+            "Part of the [Arara project](https://github.com/maquineh/arara). "
+            "Licensed under MIT or Apache-2.0, at your option.\n\n"
             + ("Use `arara = { package = \"arara-web\", version = \"1\" }`.\n" if name == "arara" else "")
-            + ("Instale com `cargo install arara-cli --locked` e execute `arara --help`.\n" if name == "arara-cli" else ""),
+            + ("Install with `cargo install arara-cli --locked` and run `arara --help`.\n" if name == "arara-cli" else ""),
             encoding="utf8")
     for path in ("Cargo.lock", "perf/routes.rs", "sql/oracle.sql"):
         copy(Path(path))

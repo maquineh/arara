@@ -1,10 +1,12 @@
-# Transações aninhadas com savepoints
+# Nested transactions with savepoints
 
-Use `tx.savepoint(async |sp| { ... })` quando uma parte da operação puder falhar e o restante ainda tiver valor. O bloco compartilha a mesma conexão e transação de `tx`. A chamada `tx.transaction(...)` é equivalente. Somente a confirmação da transação externa torna as alterações definitivas.
+**English** · [Português (Brasil)](pt-BR/savepoints.md) · [All guides](README.md)
 
-## Exemplo de importação
+Use `tx.savepoint(async |sp| { ... })` when part of an operation may fail and the remaining work is still useful. The block shares the connection and transaction of `tx`. Calling `tx.transaction(...)` has the same effect. Changes become permanent only when the outer transaction commits.
 
-A função abaixo cria uma linha por código positivo. Para um código inválido detectado após inserir um grupo, desfaz o grupo inteiro e continua no próximo. Erros inesperados, como falha de conexão ou de chave estrangeira, encerram a importação. Em um esquema de desenvolvimento, crie a tabela com `db.auto_migrate::<Registro>().await?` antes de chamar a função. Use uma tabela vazia e chaves distintas neste exemplo.
+## Import example
+
+The function below creates one row for each positive code. If it detects an invalid code after starting a group, it rolls back the whole group and continues with the next one. Unexpected errors, such as a lost connection or a foreign key violation, stop the import. In a development schema, create the table with `db.auto_migrate::<Registro>().await?` before calling the function. Use an empty table and distinct keys for this example.
 
 ```rust
 use arara_orm::{Database, Error, Model, Result};
@@ -40,26 +42,26 @@ pub async fn importar(db: &Database) -> Result<Vec<usize>> {
 }
 ```
 
-O retorno é `[1]`, o índice do segundo grupo. A tabela contém os registros 1, 2, 5 e 6. A inserção do código 3 ocorreu antes da rejeição de -4 e foi revertida. Em uma carga real, valide os dados que puder antes de abrir a transação para reduzir a duração dos bloqueios.
+The function returns `[1]`, the index of the second group. The table contains records 1, 2, 5, and 6. The function inserted code 3 before rejecting -4, so it rolled back that insert. In a real import, validate as much data as possible before opening the transaction to keep lock times short.
 
-## Comportamento
+## Behavior
 
-| Evento | Resultado |
+| Event | Result |
 | --- | --- |
-| A função interna retorna `Ok(valor)` | O pai recebe o valor e pode confirmar ou desfazer todo o trabalho |
-| A função interna retorna `Err(erro)` | O ORM reverte até o savepoint. O pai recebe o erro e pode decidir se continua |
-| Uma falha de SQL, [hook](ciclo.md) ou [lote](lotes.md) foi capturada e a função interna retorna `Ok` | O nível interno está inválido. O ORM reverte esse nível e devolve `Error::RollbackOnly` |
-| A operação e o rollback parcial falham | `Error::Rollback` preserva os dois erros e impede confirmar a transação |
-| A tarefa cancela o savepoint após ele começar | A transação que o abriu fica marcada para rollback. A aplicação deve abandonar esse nível |
-| O programa usa o handle do pai durante um savepoint ativo | O executor rejeita o comando em vez de misturá-lo às alterações do filho |
+| The inner function returns `Ok(valor)` | The parent receives the value and can commit or roll back all the work |
+| The inner function returns `Err(erro)` | The ORM rolls back to the savepoint. The parent receives the error and can decide whether to continue |
+| The inner function catches a SQL, [hook](ciclo.md), or [batch](lotes.md) error and returns `Ok` | The inner level is invalid. The ORM rolls it back and returns `Error::RollbackOnly` |
+| Both the operation and the partial rollback fail | `Error::Rollback` preserves both errors and prevents a commit |
+| The task cancels a savepoint after it starts | The transaction that opened the savepoint is marked for rollback. The application must abandon that level |
+| Code uses the parent handle while a savepoint is active | The executor rejects the command to keep it separate from the child's changes |
 
-Use `sp.model` para todas as consultas dentro da função interna. Uma chamada a `db.model` pega outra conexão do pool. Para criar outro nível, chame `sp.savepoint`. Propague falhas internas com `?` e trate no nível acima somente os casos previstos. Para encerrar o trabalho por completo, retorne o erro até a função de `db.transaction`.
+Use `sp.model` for all queries inside the inner function. A call to `db.model` takes another connection from the pool. To create another level, call `sp.savepoint`. Propagate inner failures with `?` and handle only expected errors at the next level up. To abort the entire operation, propagate the error back to the function passed to `db.transaction`.
 
-Os nomes `arara_sp_1`, `arara_sp_2` e seguintes são internos. No PostgreSQL, o ORM executa `RELEASE SAVEPOINT` tanto no sucesso quanto após `ROLLBACK TO SAVEPOINT`. No Oracle, o ORM reutiliza o nome correspondente à profundidade e o ponto é descartado no fim da transação. Restrinja os blocos a consultas e DML reversível. Evite DDL, controle manual de transação e procedimentos que façam commit. Reserve as mudanças de estrutura para as [migrations](migrations.md).
+The names `arara_sp_1`, `arara_sp_2`, and so on are internal. On PostgreSQL, the ORM issues `RELEASE SAVEPOINT` both on success and after `ROLLBACK TO SAVEPOINT`. On Oracle, the ORM reuses the name assigned to the current nesting depth, and the savepoint expires at the end of the transaction. Limit these blocks to queries and reversible DML. Avoid DDL, manual transaction control, and procedures that commit. Use [migrations](migrations.md) for structural changes.
 
-## Teste de integração
+## Integration test
 
-O [teste dos dois drivers](../crates/arara-orm/tests/savepoints.rs) usa a tabela `aorm_sp4` e exige um banco descartável, sem a tabela, com as [variáveis de conexão](bancos.md) configuradas. Ele cobre erro de unicidade, falha de hook, aninhamento, uso indevido do handle externo e cancelamento após a gravação.
+The [test for both drivers](../crates/arara-orm/tests/savepoints.rs) uses the `aorm_sp4` table. It requires a disposable database where the table does not yet exist and the [connection variables](bancos.md) are configured. It covers a uniqueness violation, a hook failure, nesting, misuse of the outer handle, and cancellation after a write.
 
 ```sh
 cargo test --locked -p arara-orm --lib savepoint_tests
@@ -67,4 +69,4 @@ ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --features postgres --test sav
 ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --no-default-features --features oracle --test savepoints -- --ignored oracle
 ```
 
-Referências oficiais do [PostgreSQL sobre ROLLBACK TO](https://www.postgresql.org/docs/current/sql-rollback-to.html) e [RELEASE](https://www.postgresql.org/docs/current/sql-release-savepoint.html), e do [Oracle 19c sobre SAVEPOINT](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SAVEPOINT.html) e [ROLLBACK](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ROLLBACK.html).
+See the PostgreSQL documentation for [ROLLBACK TO](https://www.postgresql.org/docs/current/sql-rollback-to.html) and [RELEASE](https://www.postgresql.org/docs/current/sql-release-savepoint.html), and the Oracle 19c documentation for [SAVEPOINT](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SAVEPOINT.html) and [ROLLBACK](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ROLLBACK.html).

@@ -1,17 +1,19 @@
-# Escritas em lote
+# Batch writes
 
-Os quatro métodos aceitam uma fatia de entrada e um tamanho máximo de grupo maior que zero. Cada chamada com dados usa **uma única transação**, mesmo quando há vários comandos SQL. Se a aplicação já usa `tx.model`, a chamada participa da transação em andamento. Uma falha durante o processamento reverte a operação ou marca a transação externa para rollback. Propague o erro com `?`.
+**English** · [Português (Brasil)](pt-BR/lotes.md) · [All guides](README.md)
 
-| Método | Comportamento | Retorno |
+All four methods accept an input slice and a maximum batch size greater than zero. Each nonempty call runs in **one transaction**, even when it issues multiple SQL statements. When you use `tx.model`, the call joins the current transaction. A processing failure rolls back the operation or marks the outer transaction for rollback. Propagate errors with `?`.
+
+| Method | Behavior | Return value |
 | --- | --- | --- |
-| `create_in_batches(&itens, tamanho)` | Insere na ordem recebida. Conserva a correspondência entre cada item e sua chave | `Vec<M>` com os valores enviados e as chaves atribuídas |
-| `save_in_batches(&itens, tamanho)` | Executa `save` por registro, na ordem recebida. Uma chave ausente afeta zero linhas | Total de linhas afetadas |
-| `update_in_batches(&ids, &alteracoes, tamanho)` | Aplica os mesmos valores a cada conjunto de chaves primárias | Total de linhas afetadas |
-| `delete_in_batches(&ids, tamanho)` | Usa a exclusão lógica quando o modelo declara `#[arara(soft_delete)]`. Nos outros modelos, exclui fisicamente | Total de linhas afetadas |
+| `create_in_batches(&itens, tamanho)` | Inserts in input order and keeps each item paired with its key | `Vec<M>` with the supplied values and assigned keys |
+| `save_in_batches(&itens, tamanho)` | Calls `save` for each record in input order. A missing key affects zero rows | Total affected rows |
+| `update_in_batches(&ids, &alteracoes, tamanho)` | Applies the same changes to each group of primary keys | Total affected rows |
+| `delete_in_batches(&ids, tamanho)` | Soft-deletes rows when the model declares `#[arara(soft_delete)]`. Otherwise, removes rows physically | Total affected rows |
 
-## Importar e corrigir um catálogo
+## Import and correct a catalog
 
-O exemplo supõe uma tabela nova `aorm_catalogo`. Para testar em um esquema descartável, prepare a tabela com `db.auto_migrate::<Produto>().await?` antes de chamar `importar`. O código usa chaves explícitas para combinar várias linhas em um mesmo INSERT.
+The example assumes a fresh `aorm_catalogo` table. To try it in a disposable schema, prepare the table with `db.auto_migrate::<Produto>().await?` before calling `importar`. The code uses explicit keys to combine multiple rows in one INSERT.
 
 ```rust
 use arara_orm::{Database, Model, NaiveDateTime, Result, Value};
@@ -52,20 +54,20 @@ async fn importar(db: &Database) -> Result<()> {
 }
 ```
 
-Ao concluir, o produto 1 tem o nome corrigido. O produto 2 está inativo. O produto 3 continua na tabela com a data de exclusão preenchida e fica oculto nas consultas comuns. Se qualquer etapa falhar, as quatro operações são desfeitas.
+When the transaction completes, product 1 has the corrected name and product 2 is inactive. Product 3 remains in the table with a deletion timestamp, hidden from ordinary queries. If any step fails, all four operations roll back.
 
-## Escolher o tamanho
+## Choose a batch size
 
-- **Inserção com chave explícita e sem hooks.** O PostgreSQL usa `INSERT ... VALUES (...), (...)`. O Oracle usa `INSERT ALL ... SELECT 1 FROM DUAL` contra uma tabela local. O ORM reduz o grupo se o total de parâmetros do INSERT múltiplo ultrapassar 60.000 no PostgreSQL ou 900 no Oracle. Um grupo com apenas um item usa o INSERT comum.
-- **Chave gerada pelo banco ou hooks ativos.** Cada item usa `create`, preservando a ordem dos callbacks e o ID devolvido pelo banco. Para consultar colunas modificadas por triggers, releia os registros.
-- **Alterações iguais para vários IDs.** Prefira `update_in_batches`. Tanto esse método quanto `delete_in_batches` removem IDs repetidos após validar e converter o tipo da chave. Cada grupo contém até 1.000 IDs e dispara os hooks da operação uma vez por instrução SQL. `save_in_batches` permite valores diferentes por item e chama os hooks de `save` para cada um. A repetição de um ID em `save_in_batches` produz escritas sucessivas.
-- **Memória e duração da transação.** O tamanho controla os grupos de comandos. A fatia original, os IDs distintos e o vetor de retorno ainda podem consumir memória proporcional à entrada. Para importações muito grandes, divida os dados em chamadas menores se o negócio permitir confirmações parciais.
+- **Explicit keys without hooks.** PostgreSQL uses `INSERT ... VALUES (...), (...)`. Oracle uses `INSERT ALL ... SELECT 1 FROM DUAL` against a local table. The ORM reduces the batch size if a multirow INSERT would exceed 60,000 parameters on PostgreSQL or 900 on Oracle. A single-item batch uses a regular INSERT.
+- **Database-generated keys or active hooks.** The ORM calls `create` for each item to preserve callback order and the ID returned by the database. Read the rows again to see any columns changed by triggers.
+- **Identical changes for multiple IDs.** Prefer `update_in_batches`. Both this method and `delete_in_batches` deduplicate IDs after validating and converting the key type. Each batch holds up to 1,000 IDs and runs the operation's hooks once per SQL statement. Use `save_in_batches` for different values per item. It runs the `save` hooks for each item. Repeating an ID in `save_in_batches` results in successive writes.
+- **Memory and transaction duration.** Batch size controls how the ORM groups statements. The original slice, distinct IDs, and result vector can still require memory proportional to the input. For very large imports, split the data into smaller calls if your business rules allow partial commits.
 
-Inicie a operação diretamente com `db.model::<M>()` ou `tx.model::<M>()`. Os métodos recusam filtros e escopos adicionais, `allow_all`, paginação, bloqueio, ordenação e preload. Uma entrada vazia com tamanho válido devolve zero ou um vetor vazio, sem enviar SQL. Os identificadores devem ser únicos no contexto da aplicação. Se uma gravação também precisa de filtro por locatário, use consultas com ambos os critérios dentro de uma transação.
+Start directly with `db.model::<M>()` or `tx.model::<M>()`. The methods reject filters, additional scopes, `allow_all`, pagination, locking, ordering, and preloading. Empty input with a valid batch size returns zero or an empty vector without sending SQL. IDs must be unique within the application context. If a write also requires a tenant filter, run queries with both criteria inside a transaction.
 
-## Testes
+## Tests
 
-O [contrato dos lotes](../crates/arara-orm/tests/batch.rs) verifica a divisão dos grupos, os parâmetros e a recuperação de falhas. O primeiro comando dispensa servidor. Escolha apenas uma das duas linhas seguintes, conforme as [variáveis do banco](bancos.md), em esquema de teste descartável e exclusivo. A suíte cria e remove tabelas.
+The [batch contract test](../crates/arara-orm/tests/batch.rs) checks how the ORM groups records, binds parameters, and recovers from failures. The first command runs without a server. Choose one of the next two commands according to your [database settings](bancos.md). Use a dedicated, disposable test schema because the suite creates and drops tables.
 
 ```sh
 cargo test --locked -p arara-orm --all-features --test batch
@@ -73,4 +75,4 @@ ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --features postgres --test bat
 ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --no-default-features --features oracle --test batch -- --ignored oracle_batch
 ```
 
-Consulte as [restrições de INSERT em várias tabelas do Oracle 19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/INSERT.html) e os [limites de parâmetros do PostgreSQL](https://www.postgresql.org/docs/current/limits.html).
+See the [Oracle 19c restrictions on multitable inserts](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/INSERT.html) and [PostgreSQL parameter limits](https://www.postgresql.org/docs/current/limits.html).

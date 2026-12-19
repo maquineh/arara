@@ -1,18 +1,20 @@
-# Gerar um modelo a partir do banco
+# Generate a Rust model from an existing table
 
-O executável [arara-model](../crates/arara-orm/src/bin/arara-model.rs) consulta o catálogo para gerar uma struct Rust a partir de uma tabela existente. Os nomes da tabela e do esquema seguem em parâmetros vinculados. O gerador lê metadados, sem consultar as linhas da aplicação ou instalar DDL.
+**English** · [Português (Brasil)](pt-BR/gerador.md) · [All guides](README.md)
 
-Configure as [variáveis do driver](bancos.md) no processo. Use uma conta com acesso aos metadados do esquema desejado. A saída padrão contém o fonte Rust. As mensagens de erro seguem para a saída de diagnóstico. Se uma coluna falhar na validação, o comando termina com erro sem emitir uma struct parcial.
+The [arara-model binary](../crates/arara-orm/src/bin/arara-model.rs) reads catalog metadata and generates a Rust struct. It binds schema and table names as parameters. It does not read application rows or issue DDL.
 
-## Exemplo com PostgreSQL
+Set the [driver environment variables](bancos.md) for an account that can read the target schema's metadata. The command writes Rust source to standard output and diagnostics to standard error. If a column fails validation, the command exits with an error before writing any part of the struct.
 
-Defina `ARARA_POSTGRES_URL`. Para testar com a tabela `livros` criada pelas [migrations de exemplo](migrations.md), execute da raiz do workspace.
+## PostgreSQL
+
+Set `ARARA_POSTGRES_URL`. To use the `livros` table from the [sample migrations](migrations.md), run the following command from the workspace root.
 
 ```sh
 cargo run --locked -p arara-orm --bin arara-model -- postgres public.livros --name Livro
 ```
 
-Resultado para o esquema do exemplo, se instalado em `public`.
+If you installed the sample in `public`, you should see this model.
 
 ```rust
 #[derive(Clone, arara_orm::Model)]
@@ -26,7 +28,7 @@ pub struct Livro {
 }
 ```
 
-Para consumir o modelo por `arara::orm`, habilite `orm` e o driver na aplicação. A opção `--arara` adapta o atributo `crate_path` e as referências aos tipos do framework. Para salvar o resultado no Bash, primeiro use um diretório temporário e confira o código antes de incorporá-lo ao projeto.
+To use `arara::orm` in a web application, enable `orm` and the driver. The `--arara` option adjusts the `crate_path` attribute and type references. Save the output to a temporary directory so you can review it before adding it to your application.
 
 ```sh
 dir=$(mktemp -d)
@@ -35,37 +37,38 @@ cargo run --locked -p arara-orm --bin arara-model -- postgres public.livros --na
   cat "$dir/livro.rs"
 ```
 
-## Exemplo com Oracle
+## Oracle
 
-Configure o [Oracle Client](oracle-orm.md), `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` e `ARARA_ORACLE_DSN`. A primeira chamada usa o esquema atual. A segunda ilustra uma tabela legada fictícia com três colunas de domínio conhecido.
+Configure the [Oracle Client](oracle-orm.md), `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` and `ARARA_ORACLE_DSN`. The first command uses the current schema. The second shows a hypothetical legacy table with three columns whose domains are known.
 
 ```sh
 cargo run --locked -p arara-orm --no-default-features --features oracle --bin arara-model -- oracle livros --name Livro
 cargo run --locked -p arara-orm --no-default-features --features oracle --bin arara-model -- oracle app.pessoas --name Pessoa --uuid referencia --bool ativo --json atributos
 ```
 
-## Opções e limites
+## Options and mapping rules
 
-| Opção | Efeito |
+| Option | Behavior |
 | --- | --- |
-| `--name Livro` | Define um nome Rust em PascalCase. Por padrão, `pedido_item` vira `PedidoItem`. O gerador preserva o plural |
-| `--arara` | Usa a reexportação do framework. O padrão é `arara_orm` |
-| `--uuid referencia` | Interpreta `RAW(16)` como `Uuid` quando o domínio guarda UUIDs em 16 bytes |
-| `--bool ativo` | Interpreta `NUMBER(1,0)` como `bool` quando o domínio só admite 0 e 1 |
-| `--json atributos` | Interpreta `VARCHAR2` como `Json` quando o conteúdo segue o [formato do driver](tipos.md) |
+| `--name Livro` | Sets the PascalCase Rust name. By default, `pedido_item` becomes `PedidoItem`. Plurals are preserved |
+| `--arara` | Uses the framework's re-export. The default is `arara_orm` |
+| `--uuid referencia` | Maps `RAW(16)` to `Uuid` when the column stores 16-byte UUIDs |
+| `--bool ativo` | Maps `NUMBER(1,0)` to `bool` when the domain only permits 0 and 1 |
+| `--json atributos` | Maps `VARCHAR2` to `Json` when its contents match the [driver format](tipos.md) |
 
-As opções de coluna são exclusivas do Oracle e podem ser repetidas para campos diferentes. Confira as restrições reais da coluna antes de ativá-las. O gerador reconhece as restrições de booleano e JSON produzidas pelo AutoMigrate. Sem essas restrições ou opções, mantém `NUMBER(1,0)` como inteiro, `RAW` como bytes e `VARCHAR2` como texto.
+The column options apply only to Oracle. Repeat them for different fields as needed. Check the actual constraints first. The generator recognizes Boolean and JSON constraints created by AutoMigrate. Without these constraints or an explicit override, `NUMBER(1,0)` remains an integer, `RAW` maps to bytes and `VARCHAR2` maps to text.
 
-- **Esquema.** A entrada `app.livros` gera um modelo vinculado ao esquema. Para escolher o esquema em tempo de execução, gere o modelo com o nome simples e confira a resolução da tabela na conexão. O PostgreSQL usa a tabela visível no caminho de busca, e o Oracle usa o esquema atual.
-- **Nomes.** O ORM aceita identificadores SQL simples sem aspas com até 63 bytes, começando por uma letra ASCII. Uma coluna `type` vira `type_` com `#[arara(column = "type")]`. A rotina evita colisão com campos existentes. Colunas virtuais ou que exijam aspas são recusadas.
-- **Chaves.** A tabela precisa de uma chave primária simples e não anulável. Colunas de identidade e sequências associadas pelo PostgreSQL usam `generated` somente em uma chave `i64`. Chaves automáticas `int4`, chaves compostas e colunas calculadas exigem revisão manual.
-- **Tipos.** A nulabilidade gera `Option<T>`. No PostgreSQL, `uuid` e `jsonb` geram `Uuid` e `Json`. Tipos sem mapeamento seguro, entre eles `timestamptz` e LOBs, interrompem a geração. No Oracle, `DATE` e `TIMESTAMP` até seis casas geram `NaiveDateTime`. Observe a precisão efetiva da coluna ao escrever.
-- **Números.** No Oracle, inteiros com até nove dígitos usam `i32` e de dez a dezenove usam `i64`. Para identidade a chave usa `i64`. Confira os extremos de `NUMBER(19)` e o intervalo de identidades sem precisão declarada. `Decimal` cobre frações e números de até 28 dígitos e escala entre 0 e 28. Em `numeric` ou `NUMBER` sem limites declarados, confira se os valores reais cabem no tipo. O gerador inclui avisos no código para esses casos.
-- **Revisão.** Os modelos gerados representam as colunas persistidas. Adicione manualmente relações, hooks, tratamento de defaults e exclusão lógica. Teste as gravações em esquema descartável. Revise qualquer plano do [AutoMigrate](automigrate.md) antes de aplicá-lo em uma base legada.
+- **Schema resolution.** Using `app.livros` binds the model to that schema. To choose the schema at runtime, use an unqualified table name and verify the connection resolves it correctly. PostgreSQL follows the search path. Oracle uses the current schema.
+- **Identifiers.** Use unquoted SQL identifiers of at most 63 bytes beginning with an ASCII letter. A column named `type` becomes `type_` with `#[arara(column = "type")]`. The generator avoids field-name collisions and rejects virtual columns and names that require quoting.
+- **Keys.** The table must have one non-null primary key column. The generator marks identities and PostgreSQL sequence-backed keys as `generated` only for `i64` keys. Review automatic `int4` keys, composite keys and computed columns manually.
+- **Types.** Nullable columns produce `Option<T>`. PostgreSQL `uuid` and `jsonb` map to `Uuid` and `Json`. Types without a safe mapping, including `timestamptz` and LOBs, stop generation. Oracle `DATE` and `TIMESTAMP` with up to six fractional digits map to `NaiveDateTime`. Check precision on writes.
+- **Numeric bounds.** Oracle integers with up to nine digits use `i32`. Ten to nineteen digits use `i64`. Identity keys use `i64`. Check the extremes of `NUMBER(19)` and identities without declared precision. `Decimal` supports up to 28 digits and a scale from 0 to 28. For unconstrained `numeric` or `NUMBER`, check that actual values fit. The generator adds warnings for these cases.
 
-## Testes
+The generated model describes persistent columns. Add relationships, hooks, default handling and soft deletion as needed. Test writes in a disposable schema. Review the [AutoMigrate](automigrate.md) plan before applying changes to a legacy database.
 
-O primeiro comando roda sem banco. Os demais criam e removem `aorm_gen4` e exigem esquema descartável, permissão de DDL e a variável de confirmação. Para PostgreSQL, use uma conexão cujo esquema de criação seja `public`.
+## Tests
+
+The first command runs without a database. The other two create and drop `aorm_gen4` and require a disposable schema, DDL privileges and the confirmation variable. Use a PostgreSQL connection whose default creation schema is `public`.
 
 ```sh
 cargo test --locked -p arara-orm --all-features --bin arara-model
@@ -73,7 +76,7 @@ ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --bin arara-model -- --ignored
 ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --no-default-features --features oracle --bin arara-model -- --ignored oracle
 ```
 
-## Referências
+## References
 
-- [PostgreSQL, atributos do catálogo](https://www.postgresql.org/docs/current/catalog-pg-attribute.html) e [funções de metadados](https://www.postgresql.org/docs/current/functions-info.html)
-- [Oracle, ALL_TAB_COLS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_TAB_COLS.html), [ALL_CONSTRAINTS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_CONSTRAINTS.html) e [palavras reservadas](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Oracle-SQL-Reserved-Words.html)
+- PostgreSQL [catalog attributes](https://www.postgresql.org/docs/current/catalog-pg-attribute.html) and [metadata functions](https://www.postgresql.org/docs/current/functions-info.html)
+- Oracle [ALL_TAB_COLS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_TAB_COLS.html), [ALL_CONSTRAINTS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_CONSTRAINTS.html) and [reserved words](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Oracle-SQL-Reserved-Words.html)

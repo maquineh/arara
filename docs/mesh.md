@@ -1,18 +1,20 @@
-# Service Mesh e mTLS
+# Service mesh and mTLS
 
-O Arara oferece três integrações independentes. Você pode testar mTLS em HTTP e gRPC no computador local antes de instalar a aplicação em um cluster com Istio.
+**English** · [Português (Brasil)](pt-BR/mesh.md) · [All guides](README.md)
 
-| Conexão | Onde configurar | Identidade verificada |
+Arara supports three independent integrations. You can test mutual TLS (mTLS) for HTTP and gRPC locally before deploying to an Istio cluster.
+
+| Connection | Configuration | Identity checks |
 | --- | --- | --- |
-| API Gateway ou Discovery para um catálogo HTTPS | `ARARA_MTLS_CA`, `ARARA_MTLS_CERT` e `ARARA_MTLS_KEY` | O Arara valida o certificado e o nome do servidor. O serviço de destino deve exigir e validar o certificado apresentado pelo Arara |
-| Cliente para o [servidor gRPC](grpc.md) | `ARARA_GRPC_CERT`, `ARARA_GRPC_KEY` e `ARARA_GRPC_CLIENT_CA` | O Tonic exige uma cadeia de cliente confiável, inclusive para `Health/Check`. As operações protegidas exigem também o Bearer |
-| Aplicações no cluster | `mesh.enabled` no [chart Helm](../deploy/helm/arara) | O sidecar do Istio autentica o outro workload e aplica uma lista de identidades permitidas por porta |
+| API gateway or service discovery to an HTTPS catalog | `ARARA_MTLS_CA`, `ARARA_MTLS_CERT`, and `ARARA_MTLS_KEY` | Arara checks the server certificate and hostname. The target service must require and verify Arara's client certificate |
+| Client to the [gRPC server](grpc.md) | `ARARA_GRPC_CERT`, `ARARA_GRPC_KEY`, and `ARARA_GRPC_CLIENT_CA` | Tonic requires a trusted client certificate chain, including for `Health/Check`. Protected operations also require a bearer token |
+| Applications in the cluster | `mesh.enabled` in the [Helm chart](../deploy/helm/arara) | The Istio sidecar authenticates the peer workload and checks the list of identities allowed on each port |
 
-O mTLS autentica a outra ponta da conexão. Mantenha a autorização de usuário, tenant e operação no Keycloak e nos handlers. O servidor HTTP da aplicação continua escutando HTTP na porta 3000. No perfil Istio, o tráfego entre proxies usa o mTLS da malha. Para conexões externas, configure TLS no controlador de entrada.
+mTLS authenticates the peer on a connection. Keep user, tenant, and operation authorization in Keycloak and your handlers. The application's HTTP server continues to listen for HTTP on port 3000. With the Istio profile, traffic between proxies uses mesh mTLS. Configure TLS on the ingress controller for external connections.
 
-## Cliente HTTPS do catálogo
+## HTTPS client for the catalog
 
-Monte os arquivos PEM somente para leitura e configure os caminhos no processo. O exemplo pressupõe um serviço `catalogo` que oferece `GET /produtos/1` e `GET /produtos/2`.
+Mount the PEM files read-only and pass their paths to the process. This example assumes a service named `catalogo` that serves `GET /produtos/1` and `GET /produtos/2`.
 
 ```sh
 export ARARA_SERVICES=catalogo=https://catalogo.example.org
@@ -22,24 +24,24 @@ export ARARA_MTLS_KEY=/etc/arara/discovery/tls.key
 cargo run --locked --no-default-features --features gateway --example mtls
 ```
 
-O [exemplo](../examples/mtls.rs) faz a primeira consulta por `Discovery::get`. A segunda passa por uma rota do [gateway](gateway.md) chamada em memória. Ambas acessam o catálogo real com o mesmo cliente. Uma falha de transporte no gateway devolve 502.
+The [example](../examples/mtls.rs) sends the first request through `Discovery::get`. The second goes through a [gateway](gateway.md) route invoked in memory. Both requests reach the actual catalog through the same client. A gateway transport failure returns 502.
 
-- Informe as três variáveis juntas. `Discovery::from_env()` precisa de `ARARA_SERVICES` ou `ARARA_DISCOVERY_URL` para criar o catálogo.
-- A identidade é compartilhada pelos destinos deste catálogo. O cliente aceita somente HTTPS e confia nas autoridades indicadas em `ARARA_MTLS_CA`. Use instâncias distintas de `Discovery::with_mtls` para domínios de confiança diferentes e limite a escrita no registro de serviços.
-- Proteja a chave privada e confirme o nome DNS ou IP no certificado do servidor. Depois de trocar os arquivos, reinicie as réplicas de forma gradual. Para gRPC, use a CA de clientes específica descrita no [guia do servidor](grpc.md).
+- Set all three variables together. `Discovery::from_env()` needs `ARARA_SERVICES` or `ARARA_DISCOVERY_URL` to create the catalog.
+- All destinations in this catalog share the same client identity. The client accepts only HTTPS and trusts the certificate authorities in `ARARA_MTLS_CA`. Use separate `Discovery::with_mtls` instances for different trust domains and restrict write access to the service registry.
+- Protect the private key and verify the DNS name or IP address in the server certificate. Roll out a gradual restart of the replicas after rotating the files. For gRPC, use the dedicated client CA described in the [server guide](grpc.md).
 
-O [teste local](../tests/http_mtls.py) cria CAs e certificados temporários com OpenSSL e um catálogo HTTPS em loopback. Confere o certificado apresentado nas duas leituras e rejeita sete cenários de configuração ou confiança inválida. Execute na raiz do framework com Python 3 e OpenSSL.
+The [local test](../tests/http_mtls.py) uses OpenSSL to create temporary CAs and certificates and starts an HTTPS catalog on loopback. It checks the certificate presented on both requests and verifies rejection in seven cases involving invalid configuration or trust. Run it from the framework root with Python 3 and OpenSSL installed.
 
 ```sh
 cargo build --locked --no-default-features --features gateway --example mtls
 python3 tests/http_mtls.py "${CARGO_TARGET_DIR:-target}/debug/examples/mtls"
 ```
 
-## Istio com sidecar
+## Istio with sidecars
 
-O chart exige um cluster com o Istio já instalado em modo sidecar, injeção habilitada no namespace e os recursos `security.istio.io/v1` disponíveis. Use uma ServiceAccount existente, exclusiva da API e sem permissões desnecessárias. A conta da aplicação tem a montagem automática do token Kubernetes desativada. Verifique com o administrador do cluster os tokens projetados pelo injetor para o proxy, a compatibilidade do CNI e as políticas de admissão.
+The chart requires a cluster with Istio already installed in sidecar mode, injection enabled in the namespace, and the `security.istio.io/v1` resources available. Use an existing ServiceAccount dedicated to the API with only the necessary permissions. The application disables automatic mounting of the Kubernetes token. Ask the cluster administrator to verify the tokens the injector projects for the proxy, CNI compatibility, and admission policies.
 
-Salve o bloco a seguir em `malha.yaml` e ajuste as identidades de origem. O exemplo usa o domínio de confiança `cluster.local`. O nome da conta de destino é `loja-api`.
+Save this block in `malha.yaml` and adjust the source identities. The example uses the `cluster.local` trust domain and the `loja-api` destination account.
 
 ```yaml
 mesh:
@@ -53,18 +55,18 @@ networkPolicy:
   allowedNamespaces: [comercio, operacoes]
 ```
 
-O chart gera dois recursos com o mesmo seletor do Deployment da API.
+The chart generates two resources with the same selector as the API Deployment.
 
-- [PeerAuthentication](https://istio.io/latest/docs/reference/config/security/peer_authentication/) exige `STRICT` para as conexões que chegam ao proxy da API. Verifique se o [Auto mTLS](https://istio.io/latest/docs/ops/configuration/traffic-management/tls-configuration/) está ativo e se nenhuma regra de destino desativa o mTLS.
-- [AuthorizationPolicy](https://istio.io/latest/docs/reference/config/security/authorization-policy/) permite que os principais explicitamente listados alcancem 3000 e, com `grpc.enabled`, 50051. Use identidades completas, sem curingas. Revise outras políticas aplicáveis no namespace e na raiz da malha, pois outras regras `ALLOW` podem ampliar o acesso. Para um Ingress, inclua o controlador na malha e autorize sua identidade e seu namespace.
+- [PeerAuthentication](https://istio.io/latest/docs/reference/config/security/peer_authentication/) enforces `STRICT` mode on connections to the API proxy. Check that [Auto mTLS](https://istio.io/latest/docs/ops/configuration/traffic-management/tls-configuration/) is active and that no destination rule disables mTLS.
+- [AuthorizationPolicy](https://istio.io/latest/docs/reference/config/security/authorization-policy/) allows the listed principals to reach port 3000 and, when `grpc.enabled` is on, port 50051. Specify full identities without wildcards. Review other policies in the namespace and at the mesh root because additional `ALLOW` rules can expand access. For Ingress, include the controller in the mesh and authorize its identity and namespace.
 
-O Deployment solicita [injeção do proxy](https://istio.io/latest/docs/setup/additional-setup/sidecar-injection/) e [reescrita das probes](https://istio.io/latest/docs/ops/configuration/mesh/app-health-check/). Antes de iniciar a API, o contêiner `verify-istio` confere se o injetor preencheu a anotação `sidecar.istio.io/status`. Essa proteção contra uma injeção ausente exige `/bin/sh` na imagem. Valide também a presença e a prontidão real do proxy. Em um namespace com injeção desabilitada o contêiner impedirá o início da API.
+The Deployment requests [proxy injection](https://istio.io/latest/docs/setup/additional-setup/sidecar-injection/) and [probe rewriting](https://istio.io/latest/docs/ops/configuration/mesh/app-health-check/). Before the API starts, the `verify-istio` container checks whether the injector populated the `sidecar.istio.io/status` annotation. This check requires `/bin/sh` in the image and blocks startup if the namespace has injection disabled. Also verify that the proxy is present and ready.
 
-Os Jobs `plan` e `migrate` solicitam `sidecar.istio.io/inject=false` e usam somente a conexão DDL e arquivos do banco. Garanta que esse caminho possa chegar ao banco com TLS. Se seu ambiente exigir que Jobs participem da malha, adapte os Jobs e o ciclo de encerramento do sidecar antes de instalar.
+The `plan` and `migrate` Jobs request `sidecar.istio.io/inject=false` and use only the DDL connection and database files. Make sure these Jobs can reach the database over TLS. If your environment requires Jobs to join the mesh, adapt the Jobs and the sidecar shutdown sequence before installing.
 
-### Adicionar mTLS da aplicação
+### Add application-level mTLS
 
-As opções abaixo são independentes de `mesh.enabled`. Mescle apenas as integrações necessárias em `valores.yaml`. Provisione os Secrets no mesmo namespace. As chaves privadas ficam fora do arquivo de valores.
+These settings work independently of `mesh.enabled`. Merge only the integrations you need into `valores.yaml`. Create the Secrets in the same namespace. Keep private keys out of the values file.
 
 ```yaml
 grpc:
@@ -77,13 +79,13 @@ settings:
   ARARA_SERVICES: catalogo=https://catalogo.example.org
 ```
 
-O Secret `loja-grpc` contém `tls.crt` e `tls.key` do servidor. O Secret `loja-clientes` fornece `ca.crt` para validar certificados dos clientes gRPC. Informe `ARARA_GRPC_TOKEN` no Secret de execução. A porta gRPC usa [`appProtocol: tcp`](https://istio.io/latest/docs/ops/configuration/traffic-management/protocol-selection/) quando a malha está ativa. Assim, os proxies transportam o TLS da aplicação como um fluxo opaco. A política da malha vê a porta e o principal, enquanto os métodos são protegidos no servidor.
+The `loja-grpc` Secret holds the server's `tls.crt` and `tls.key`. The `loja-clientes` Secret supplies `ca.crt` for verifying gRPC client certificates. Set `ARARA_GRPC_TOKEN` in the runtime Secret. When the mesh is active, the gRPC port uses [`appProtocol: tcp`](https://istio.io/latest/docs/ops/configuration/traffic-management/protocol-selection/). The proxies carry the application's TLS traffic as an opaque stream. Mesh policy checks the port and principal, while the server authorizes individual methods.
 
-O Secret `loja-catalogo` contém `ca.crt` da autoridade do catálogo, `tls.crt` e `tls.key` do Arara como cliente. Todos são montados em `/etc/arara/discovery`.
+The `loja-catalogo` Secret contains `ca.crt` for the catalog's CA and `tls.crt` and `tls.key` for Arara's client identity. All three files mount at `/etc/arara/discovery`.
 
-### Conferir antes e depois da instalação
+### Check the deployment before and after installation
 
-Use o arquivo `valores.yaml` preparado no [roteiro de implantação](kubernetes.md). A primeira verificação é local. Para o exemplo, a release chama-se `loja` e o namespace é `aplicacoes`.
+Use the `valores.yaml` file from the [deployment guide](kubernetes.md). The first check runs locally. The example uses the `loja` release in the `aplicacoes` namespace.
 
 ```sh
 helm template loja deploy/helm/arara -n aplicacoes -f valores.yaml -f malha.yaml > api-malha.yaml
@@ -91,7 +93,7 @@ istioctl validate -f api-malha.yaml
 istioctl analyze --use-kube=false --failure-threshold Error api-malha.yaml
 ```
 
-Confira o destino de `kubectl`. Use também `-f malha.yaml` nas etapas de planejamento, migração e instalação do [roteiro Helm](kubernetes.md). Depois da instalação, verifique o proxy e as políticas efetivas.
+Check the current `kubectl` context. Include `-f malha.yaml` in the planning, migration, and installation steps of the [Helm guide](kubernetes.md). After installation, verify the proxy and effective policies.
 
 ```sh
 kubectl -n aplicacoes get pods -l app.kubernetes.io/instance=loja
@@ -99,4 +101,4 @@ kubectl -n aplicacoes get peerauthentication,authorizationpolicy arara-loja
 istioctl proxy-status
 ```
 
-A partir de um Pod de teste com sidecar e a identidade autorizada, consulte `http://arara-loja.aplicacoes.svc:3000/health/live` e confirme HTTP 200. Repita com uma conta de teste que não conste na lista e confirme a recusa. Em uma aplicação com o servidor gRPC habilitado, teste ainda o certificado de cliente e o Bearer. A validação local dos arquivos não verifica injeção, certificados emitidos pela malha, políticas existentes ou conectividade entre Pods.
+From a test Pod with a sidecar and an authorized identity, call `http://arara-loja.aplicacoes.svc:3000/health/live` and expect HTTP 200. Repeat with a test account outside the allowlist and confirm that access is denied. If the application runs the gRPC server, also test the client certificate and bearer token. Local file validation cannot verify injection, mesh-issued certificates, existing policies, or connectivity between Pods.

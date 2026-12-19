@@ -1,24 +1,30 @@
-# Homologação no Oracle Database 19c
+# Validate Arara against Oracle Database 19c
 
-**Pendente de execução em banco real.** A compilação do driver OCI, a geração das instruções Oracle e os testes locais de tipos não validam a integração com o servidor. O [roteiro de homologação](../release/oracle19c.sh) executa 21 testes de integração e falha se algum deles deixar de confirmar sucesso.
+**English** · [Português (Brasil)](pt-BR/oracle19c.md) · [All guides](README.md)
 
-## Ambiente
+**Live validation is pending.** The OCI driver compiles, and SQL generation and type mappings have local coverage. The [validation script](../release/oracle19c.sh) runs 21 integration tests against a live server. It fails if any expected test is missing or fails to report success.
 
-Use um executor Linux isolado com Rust 1.98, dependências nativas de compilação, Oracle Instant Client no caminho do carregador e Oracle Net com a cadeia de confiança do servidor. Configure `TNS_ADMIN` para a pasta com as configurações do cliente e o wallet quando necessário. Veja [conexões e pools](bancos.md).
+## Prepare a disposable environment
 
-Crie, na PDB de testes, um usuário novo exclusivo da execução com nome maiúsculo como `ARARA_TEST_1234`, schema vazio, permissão de conexão, criação de tabelas, índices próprios, sequência quando necessária e quota limitada em tablespace de testes. O roteiro cria e remove objetos e pode deixar tabelas após uma falha. Não reutilize uma conta de aplicação nem use a conta administrativa. O descarte do usuário e do schema é responsabilidade do provisionador do ambiente.
+Use an isolated Linux runner with Rust 1.98, native build dependencies, Oracle Instant Client on the loader path and Oracle Net configured to trust the server's certificate chain. Set `TNS_ADMIN` to the client configuration directory, including the wallet when required. See [connections and pools](bancos.md).
 
-| Variável | Origem |
+In a test PDB, create a fresh user with an uppercase name such as `ARARA_TEST_1234` and an empty schema. Allow the user to connect, create tables and indexes in its own schema, and create sequences if needed. Give it a limited quota in a test tablespace.
+
+The tests create and drop objects and can leave tables behind on failure. Keep administrative and application accounts out of the test run. The environment owner must dispose of the test user and schema afterward.
+
+| Variable | Value |
 | --- | --- |
-| `ARARA_ORACLE_DSN` | Secret com `tcps://host:2484/servico`, sem senha na URL |
-| `ARARA_ORACLE_USER` | Secret do usuário temporário |
-| `ARARA_ORACLE_PASSWORD` | Secret da senha temporária |
-| `ARARA_ORACLE_TEST_SCHEMA` | Nome do schema confirmado separadamente, igual ao usuário |
+| `ARARA_ORACLE_DSN` | Secret containing `tcps://host:2484/service` without credentials in the URL |
+| `ARARA_ORACLE_USER` | Temporary username, supplied as a secret |
+| `ARARA_ORACLE_PASSWORD` | Temporary password, supplied as a secret |
+| `ARARA_ORACLE_TEST_SCHEMA` | Independently confirmed schema name matching the session user |
 
-Execute `bash release/oracle19c.sh` na raiz do projeto. O primeiro acesso da [sonda](../examples/oracle19c.rs) consulta `PRODUCT_COMPONENT_VERSION.VERSION_FULL` e `SYS_CONTEXT`. Ela exige major 19, TCPS confirmado pela sessão, schema atual igual ao usuário e nenhum objeto em `USER_OBJECTS`. Só então cria a tabela de identidades de [sql/oracle.sql](../sql/oracle.sql). Uma conexão sem OCI, identificação divergente ou falha na consulta encerra a validação antes do DDL.
+## Run the checks
 
-## Critério de aceite
+Run `bash release/oracle19c.sh` from the repository root. The [probe](../examples/oracle19c.rs) first queries `PRODUCT_COMPONENT_VERSION.VERSION_FULL` and `SYS_CONTEXT`. It requires major version 19, TCPS confirmed by the session, a current schema matching the user and no objects in `USER_OBJECTS`. Only then does it create the identity table from [sql/oracle.sql](../sql/oracle.sql). Missing OCI libraries, mismatched identity or a failed query stops the run before DDL.
 
-Arquive a versão do servidor, o commit e o resultado dos 21 testes. A suíte inclui o pool, tipos, login OIDC e vínculos, API HTTP, CRUD, transações, savepoints, migrations, AutoMigrate, lote, relacionamentos, exclusão lógica, telemetria, CQRS, Saga concorrente e auditoria com rollback. O teste é serial para limitar concorrência entre casos que usam o mesmo schema. Os casos de disputa mantêm seus próprios pools paralelos.
+## Acceptance criteria
 
-Para executar pelo GitHub Actions, prepare um runner descartável com os rótulos `self-hosted`, `linux` e `oracle19c` no ambiente `oracle19c`. Configure os três secrets e a variável de confirmação da tabela. Escolha a operação `oracle19c` na tag `v1.0.0`. O fluxo só executa mediante acionamento manual.
+Archive the server version, commit and results of all 21 tests. Coverage includes connection pooling, types, OIDC login and identity linking, HTTP APIs, CRUD, transactions, savepoints, migrations, AutoMigrate, batch operations, relationships, soft deletion, telemetry, CQRS, concurrent Sagas and audit rollback. Cases run serially because they share a schema. Contention tests still exercise parallel pools internally.
+
+For GitHub Actions, use a disposable runner with the `self-hosted`, `linux` and `oracle19c` labels. Configure the three secrets and schema confirmation variable in the `oracle19c` environment. Select the `oracle19c` operation on tag `v1.0.0`. This workflow runs on manual dispatch only.

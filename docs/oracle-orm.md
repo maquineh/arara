@@ -1,55 +1,57 @@
-# Arara ORM com Oracle
+# Arara ORM with Oracle
 
-O executor Oracle usa o pool de `arara-db`. O driver OCI executa consultas e conversões na tarefa bloqueante da sessão. Uma transação conserva a mesma conexão até a confirmação ou reversão. Um serviço pode usar apenas os crates de banco e ORM, sem carregar o servidor web.
+**English** · [Português (Brasil)](pt-BR/oracle-orm.md) · [All guides](README.md)
 
-## Configuração e teste de leitura
+The Oracle executor uses the `arara-db` pool. The OCI driver runs queries and conversions in the session's blocking task. Each transaction keeps the same connection until commit or rollback. A service can use the database and ORM crates independently of the web server.
 
-1. Configure o Oracle Client ou Instant Client Basic 19c ou posterior da mesma arquitetura da aplicação. Confira a biblioteca nativa e a configuração do Oracle Net no processo que executará o teste.
-2. Injete `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` e `ARARA_ORACLE_DSN` conforme o [guia de bancos](bancos.md). Para TCPS, use o nome de serviço e a cadeia de confiança do ambiente. Um exemplo de formato é `tcps://oracle.example.org:2484/APP_PDB`.
-3. A partir do workspace, execute os testes do adaptador e, com as credenciais do ambiente, a consulta de leitura.
+## Setup and read test
+
+1. Configure Oracle Client or Instant Client Basic 19c or later for the same architecture as your application. Verify the native library and Oracle Net configuration in the process that will run the test.
+2. Supply `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, and `ARARA_ORACLE_DSN` as described in the [database guide](bancos.md). For TCPS, use your environment's service name and certificate trust chain. An example DSN is `tcps://oracle.example.org:2484/APP_PDB`.
+3. From the workspace root, run the adapter tests and then the read query with your environment's credentials.
 
 ```sh
 cargo test --locked -p arara-orm --no-default-features --features oracle --lib ora::tests
 cargo test --locked -p arara-orm --no-default-features --features oracle --lib oracle_values_live -- --ignored
 ```
 
-A primeira linha verifica os mapeamentos locais. A segunda executa um único `SELECT` em `DUAL` e confere o retorno das dez famílias de tipos, inclusive Unicode, nulos e valores maiores que a precisão inteira de um `f64`. Ela dispensa privilégio para criar tabelas. A validação de CRUD e migrations requer outro teste em esquema descartável com DDL e quota.
+The first command checks local type mappings. The second runs a single `SELECT` against `DUAL` and checks results across ten type families, including Unicode, nulls, and integers beyond the exact integer range of an `f64`. It requires no permission to create tables. Validating CRUD and migrations requires a separate test in a disposable schema with DDL privileges and a storage quota.
 
-## Mapeamento
+## Type mappings
 
-| Tipo Rust | Coluna Oracle sugerida | Comportamento |
+| Rust type | Suggested Oracle column | Behavior |
 | --- | --- | --- |
-| `i64` | `NUMBER(19,0)` | Valor dentro do intervalo de um inteiro assinado de 64 bits. |
-| `i32` | `NUMBER(10,0)` | Valor dentro do intervalo de um inteiro assinado de 32 bits. |
-| `bool` | `NUMBER(1,0)` | Use uma restrição para aceitar apenas 0 e 1. Outros valores geram erro de leitura. |
-| `String` | `VARCHAR2(n CHAR)` | Valide o conjunto de caracteres da base para textos Unicode. |
-| `Vec<u8>` | `RAW(n)` | Transmite bytes diretamente, inclusive o byte zero. |
-| `Decimal` | `NUMBER(p,s)` | Bind numérico por dígitos decimais. A leitura exige um valor representável por `rust_decimal`. |
-| `f64` | `BINARY_DOUBLE` | Rejeita NaN e infinito na entrada. |
-| `NaiveDateTime` | `TIMESTAMP(6)` | Sem fuso, com precisão de microssegundos. Aceita também leitura de `DATE`. |
-| [`Uuid`](tipos.md) | RAW(16) | Exige 16 bytes em ordem de rede |
-| [`Json`](tipos.md) | VARCHAR2(4000 BYTE) | Aceita objeto, array ou literal JSON null na raiz |
-| `Option<T>` | Coluna anulável do tipo correspondente | `None` produz um parâmetro NULL tipado. |
+| `i64` | `NUMBER(19,0)` | Must fit in a signed 64-bit integer |
+| `i32` | `NUMBER(10,0)` | Must fit in a signed 32-bit integer |
+| `bool` | `NUMBER(1,0)` | Add a constraint allowing only 0 and 1. Other values cause read errors |
+| `String` | `VARCHAR2(n CHAR)` | Check that the database character set supports your Unicode text |
+| `Vec<u8>` | `RAW(n)` | Transfers bytes directly, including zero bytes |
+| `Decimal` | `NUMBER(p,s)` | Binds numeric values as decimal digits. Reads require a value that `rust_decimal` can represent |
+| `f64` | `BINARY_DOUBLE` | Rejects NaN and infinity on input |
+| `NaiveDateTime` | `TIMESTAMP(6)` | Stores microseconds without a time zone. Also reads `DATE` |
+| [`Uuid`](tipos.md) | RAW(16) | Requires 16 bytes in network byte order |
+| [`Json`](tipos.md) | VARCHAR2(4000 BYTE) | Accepts an object, an array, or the JSON literal null at the root |
+| `Option<T>` | Nullable column of the corresponding type | `None` produces a typed NULL parameter |
 
-O Oracle trata uma cadeia de comprimento zero como NULL. Para evitar perda silenciosa, o adaptador rejeita texto vazio e vetor de bytes vazio em binds. Use `None` para ausência e predicados de nulidade para consultas. As colunas devem respeitar os limites do serviço, do conjunto de caracteres e de `MAX_STRING_SIZE`. A API de valores binários usa RAW e não faz streaming de LOBs.
+Oracle treats a zero-length string as NULL. To prevent silent data loss, the adapter rejects empty text and empty byte vectors in bind parameters. Use `None` for missing values and null predicates in queries. Observe the limits imposed by the service, character set, and `MAX_STRING_SIZE`. The binary API uses RAW and does not stream LOBs.
 
-O envio de `Decimal` usa o tipo Oracle NUMBER com dígitos em formato decimal. O driver transmite esse valor ao OCI sem convertê-lo em ponto flutuante. A leitura usa `Decimal::from_str_exact`. Escolha precisão e escala adequadas antes de gravar, pois uma coluna com escala menor pode arredondar o valor no próprio servidor. Para horários, combine uma convenção de fuso na aplicação. O adaptador recusa colunas com fuso mapeadas para um horário sem fuso.
+The driver binds `Decimal` as an Oracle NUMBER and sends decimal digits to OCI without converting them to floating point. Reads use `Decimal::from_str_exact`. Choose precision and scale before writing because the server may round values to a column's smaller scale. Adopt a consistent time zone convention in your application. The adapter rejects mappings from time zone-aware columns to timestamps without a time zone.
 
-## Identidade e transações
+## Identity columns and transactions
 
-Para uma chave `i64` gerada pela base, o ORM usa o parâmetro de saída na última posição da instrução.
+For a database-generated `i64` key, the ORM places an output parameter at the end of the statement.
 
 ```sql
 INSERT INTO produtos (nome, preco) VALUES (:1, :2) RETURNING id INTO :3
 ```
 
-O driver exige uma única linha afetada e lê o ID no mesmo statement. Para SQL manual, os parâmetros seguem a ordem em que aparecem na instrução. O sinal de dois-pontos com o número identifica um bind. Não acrescente o separador de comando do SQL*Plus a um comando SQL simples enviado ao OCI.
+The driver requires exactly one affected row and reads the ID in the same statement. In handwritten SQL, parameters follow their order of appearance in the statement. A colon followed by a number identifies a bind parameter. Omit the SQL*Plus command terminator when sending a single SQL statement to OCI.
 
-Reserve as transações comuns para operações DML reversíveis. O Oracle confirma a transação antes de um DDL sintaticamente válido e novamente após um DDL bem-sucedido. Execute migrations em etapa própria. Se o histórico marcar uma versão como `dirty_up` ou `dirty_down`, confira os objetos e o histórico antes de recuperar a execução. Um rollback não desfaz o DDL já confirmado.
+Reserve ordinary transactions for reversible DML. Oracle commits before a syntactically valid DDL statement and again after successful DDL. Run migrations as a separate step. If the history marks a version as `dirty_up` or `dirty_down`, inspect the database objects and migration history before recovering the run. A rollback cannot undo committed DDL.
 
-## Referências
+## References
 
-- [Oracle Database 19c, valores nulos](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Nulls.html)
-- [Oracle Database 19c, COMMIT e DDL](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COMMIT.html)
-- [Driver Oracle 0.6.3, ToSql](https://docs.rs/oracle/0.6.3/oracle/sql_type/trait.ToSql.html) e [Statement::returned_values](https://docs.rs/oracle/0.6.3/oracle/struct.Statement.html#method.returned_values)
-- [Conversão decimal exata](https://docs.rs/rust_decimal/latest/rust_decimal/struct.Decimal.html#method.from_str_exact)
+- [Oracle Database 19c nulls](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Nulls.html)
+- [Oracle Database 19c COMMIT and DDL](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/COMMIT.html)
+- [Oracle driver 0.6.3 ToSql](https://docs.rs/oracle/0.6.3/oracle/sql_type/trait.ToSql.html) and [Statement::returned_values](https://docs.rs/oracle/0.6.3/oracle/struct.Statement.html#method.returned_values)
+- [Exact decimal conversion](https://docs.rs/rust_decimal/latest/rust_decimal/struct.Decimal.html#method.from_str_exact)

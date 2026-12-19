@@ -1,29 +1,31 @@
 # Arara Operator
 
-O binário [arara-operator](../operator) mantém um Deployment e um Service HTTP interno para cada `AraraApplication` no namespace em que roda. A versão 1.0.0 do binário usa a API experimental `arara.dev/v1alpha1`. O recurso declara o estado da aplicação gerada pelo Arara. O operador executa apenas `/usr/local/bin/api serve`. Alterações de banco continuam sob controle do responsável pelas migrações.
+**English** · [Português (Brasil)](pt-BR/operator.md) · [All guides](README.md)
 
-## Preparação
+The [arara-operator](../operator) binary maintains a Deployment and an internal HTTP Service for each `AraraApplication` in its namespace. Version 1.0.0 of the binary uses the experimental `arara.dev/v1alpha1` API. The resource declares the desired state of an Arara-generated application. The operator runs only `/usr/local/bin/api serve`. Your team controls database migrations separately.
 
-Use um namespace existente e dedicado a uma equipe de confiança. Instale a [CRD](../operator/crd.yaml) uma vez por cluster e uma instância do [controlador](../operator/operator.yaml) por namespace. Reserve o direito de criar ou editar `AraraApplication` a quem já puder implantar imagens e consumir os Secrets desse namespace. Uma imagem escolhida pelo autor do recurso recebe o Secret de execução. Restrinja registros de imagens e referências a Secrets por política de admissão quando necessário.
+## Prerequisites
 
-O Role permite listar aplicações, escrever no subrecurso `status` e consultar, criar e alterar Deployments e Services. Ele não concede acesso direto a Secrets, Jobs ou exclusão de recursos. O controlador usa a CA e o token projetados na conta `arara-operator`, relê o token por requisição e precisa de saída HTTPS para `kubernetes.default.svc`. O Pod da API usa a conta `default` sem montagem automática de token.
+Choose an existing namespace dedicated to a trusted team. Install the [CRD](../operator/crd.yaml) once per cluster and one [controller](../operator/operator.yaml) per namespace. Grant permission to create or edit `AraraApplication` resources only to users who can already deploy images and consume Secrets in that namespace. The image selected by the resource author receives the runtime Secret. Use admission policies to restrict image registries and Secret references as needed.
 
-1. Gere e publique a [imagem da aplicação](docker.md) com a feature `platform`. Use a mesma imagem nos Jobs e no recurso de aplicação. Prefira um digest imutável.
-2. Provisione `loja-runtime` com as variáveis de ambiente do banco para leitura, DML e consulta de metadados. Para `audit: true`, inclua `ARARA_AUDIT_KEY` com pelo menos 32 bytes aleatórios e mantenha o valor igual em todas as réplicas. Use `loja-ddl` exclusivamente para as credenciais de migração. Os nomes devem ser diferentes.
-3. Adapte o [exemplo](../operator/example.yaml) aos nomes, à imagem e ao realm do ambiente. O nome da aplicação aceita até 57 letras minúsculas, dígitos e hifens, com início e fim alfanuméricos. A URL do emissor exige HTTPS em forma canônica e sem barra final.
-4. Execute `plan` e, após aprovar o SQL, `migrate` conforme o [guia de Jobs](kubernetes.md#revisar-e-instalar-com-helm). Mantenha imagem, schemas e tenants consistentes nos dois Jobs e no servidor. Instale a aplicação após verificar os grants de execução. Deixe o operador cuidar dos recursos da API. Uma release Helm da API com o mesmo nome causará conflito.
+The Role allows the controller to list applications, write to the `status` subresource, and get, create, and patch Deployments and Services. It grants no direct access to Secrets or Jobs and no permission to delete resources. The controller uses the CA certificate and token projected into its Pod for the `arara-operator` service account. It reads the token on every request and needs outbound HTTPS access to `kubernetes.default.svc`. The API Pod uses the `default` account with automatic token mounting disabled.
 
-| Campo de `spec` | Efeito |
+1. Build and publish the [application image](docker.md) with the `platform` feature. Use the same image in the Jobs and the application resource. Prefer an immutable image digest.
+2. Populate `loja-runtime` with environment variables for a database account with read, DML, and metadata query privileges. For `audit: true`, add `ARARA_AUDIT_KEY` with at least 32 random bytes. Use the same value across replicas. Reserve `loja-ddl` for migration credentials. The Secret names must differ.
+3. Adapt the [example](../operator/example.yaml) to your resource names, image, and realm. The application name accepts up to 57 lowercase letters, digits, and hyphens. Start and end it with a letter or digit. Use a canonical HTTPS issuer URL without a trailing slash.
+4. Run `plan`, review the SQL, then run `migrate` as described in the [Job instructions](kubernetes.md#review-and-install-with-helm). Use the same image, schemas, and tenants in both Jobs and the server. Verify the runtime account's grants before installing the application. Leave the API resources to the operator. A Helm release that installs the API under the same name will cause a conflict.
+
+| `spec` field | Effect |
 | --- | --- |
-| `image`, `replicas` | Imagem da API e 1 a 1.000 réplicas, com 2 por padrão |
-| `runtimeSecret` | Único Secret importado via `envFrom` pela API |
-| `migrationSecret` | Nome reservado para validar a separação. Nunca é lido ou montado pelo operador |
-| `databaseFilesSecret` | Secret opcional e distinto montado para leitura em `/etc/arara/db`. Para CA privada do PostgreSQL ou arquivos Oracle Net, ajuste `ARARA_POSTGRES_CA` ou `TNS_ADMIN` no Secret de execução |
-| `keycloak.issuer`, `keycloak.audience`, `keycloak.clientId` | Configuração pública do Keycloak. O modo sem autenticação permanece desabilitado |
-| `audit`, `eventStore` | Controlam `ARARA_AUDIT` e `ARARA_EVENT_STORE`. Desabilitados por padrão. Refaça o plano e a migração antes de habilitar tabelas novas |
-| `portal`, `graphql` | Ativam `/portal` e `POST /graphql`. Ambos ficam desabilitados por padrão. O portal oferece os contratos a quem puder acessá-lo |
+| `image`, `replicas` | API image and replica count, from 1 to 1,000 with a default of 2 |
+| `runtimeSecret` | The only Secret the API imports through `envFrom` |
+| `migrationSecret` | Name used to verify separation of credentials. The operator never reads or mounts this Secret |
+| `databaseFilesSecret` | Optional, separate Secret mounted read-only at `/etc/arara/db`. For a private PostgreSQL CA or Oracle Net files, set `ARARA_POSTGRES_CA` or `TNS_ADMIN` in the runtime Secret |
+| `keycloak.issuer`, `keycloak.audience`, `keycloak.clientId` | Public Keycloak settings. Unauthenticated mode stays disabled |
+| `audit`, `eventStore` | Set `ARARA_AUDIT` and `ARARA_EVENT_STORE`. Both default to off. Repeat the planning and migration steps before enabling features that require new tables |
+| `portal`, `graphql` | Enable `/portal` and `POST /graphql`. Both default to off. Anyone with access to the portal can read the API contracts |
 
-Para renderizar os Jobs que correspondem ao exemplo, ajuste o arquivo de valores do Helm. Substitua o caminho do registro pelo mesmo endereço usado em `spec.image`.
+Use these Helm values to render the Jobs for the example. Replace the registry path with the one in `spec.image`.
 
 ```yaml
 image:
@@ -37,9 +39,9 @@ eventStore:
   enabled: true
 ```
 
-## Instalação e verificação
+## Install and verify
 
-Na raiz do repositório, substitua o registro de exemplo em `operator/operator.yaml` e na variável `image` pelo destino autorizado. Confira o contexto do kubectl antes de instalar. A conta de instalação da CRD precisa de permissão no cluster.
+Run the commands from the repository root. Replace the example registry in `operator/operator.yaml` and the `image` variable with your approved destination. Check the kubectl context before installing. Installing a CRD requires cluster-level permissions.
 
 ```sh
 ns=aplicacoes
@@ -57,27 +59,29 @@ kubectl -n "$ns" get araraapp/loja
 kubectl -n "$ns" port-forward service/arara-loja 3000:3000
 ```
 
-Em outro terminal, execute `curl -fsS http://127.0.0.1:3000/health/ready`. Para acompanhar atualizações, confira se `status.observedGeneration` corresponde a `metadata.generation` e se a condição `Ready` está verdadeira para essa geração. A prontidão exige que o Deployment tenha observado a revisão atual e que todas as réplicas desejadas estejam atualizadas, prontas e disponíveis.
+In another terminal, run `curl -fsS http://127.0.0.1:3000/health/ready`. When checking an update, verify that `status.observedGeneration` matches `metadata.generation` and that the `Ready` condition is true for that generation. Readiness requires the Deployment controller to have observed the current revision and all desired replicas to be up to date, ready, and available.
 
-## Reconciliação e diagnóstico
+## Reconciliation and troubleshooting
 
-O controlador pagina a lista em grupos de 100 aplicações. Aguarda dez segundos após cada varredura. Falhas de listagem ampliam a espera até dois minutos. Cada ciclo verifica o vínculo por `ownerReferences` dos dois recursos antes de escrever. O seletor também contém o UID da aplicação. Um objeto órfão, de uma release Helm ou de uma aplicação anterior com o mesmo nome gera `OwnershipConflict`. O operador não assume esses objetos.
+The controller lists applications in pages of 100 and waits ten seconds between scans. If listing fails, the delay increases up to two minutes. On every pass, it checks `ownerReferences` on both resources before writing. The selector also includes the application's UID. An orphan, a resource from a Helm release, or a resource from a previous application with the same name triggers `OwnershipConflict`. The operator leaves those resources untouched.
 
-O controlador recria recursos ausentes e corrige campos gerenciados, como imagem, argumentos, réplicas, sondas e portas. Ele preserva o IP atribuído ao Service e anotações de rollout. Um JSON Patch condiciona cada alteração ao UID e ao `resourceVersion` lidos. Mudanças concorrentes são reavaliadas no ciclo seguinte. Evite HPA e outros controladores que escrevam nas réplicas ou substituam a lista de contêineres do template.
+The controller recreates missing resources and restores managed fields such as the image, arguments, replica count, probes, and ports. It preserves the assigned Service IP and rollout annotations. Each JSON Patch checks the UID and `resourceVersion` from the previous read. The next pass reevaluates concurrent changes. Avoid using an HPA or other controllers that change the replica count or replace the Pod template's container list.
 
-| Estado ou motivo | Como investigar |
+| State or reason | What to check |
 | --- | --- |
-| `Progressing` | Examine `kubectl describe deployment arara-loja` e os eventos do Pod no namespace da aplicação |
-| `ProgressDeadlineExceeded` | Verifique acesso à imagem, disponibilidade do banco, migrações, chaves e probes |
-| `OwnershipConflict` ou `ImmutableSelector` | Inspecione o UID do proprietário e os seletores. Escolha um nome livre ou resolva a colisão com o proprietário |
-| `InvalidSpec` | Confira a imagem, os Secrets distintos e os dados públicos do Keycloak |
-| `ApiError403`, `ApiError409` ou `ApiError422` | Verifique RBAC, alterações concorrentes e políticas de admissão. Os logs omitem os corpos de erro da API |
+| `Progressing` | Run `kubectl describe deployment arara-loja` and inspect Pod events in the application's namespace |
+| `ProgressDeadlineExceeded` | Check image access, database availability, migrations, keys, and probes |
+| `OwnershipConflict` or `ImmutableSelector` | Inspect the owner's UID and selectors. Choose an unused name or resolve the collision with the owner |
+| `InvalidSpec` | Check the image, distinct Secret names, and public Keycloak settings |
+| `ApiError403`, `ApiError409`, or `ApiError422` | Check RBAC, concurrent changes, and admission policies. Logs omit API error response bodies |
 
-Para atualizar a aplicação, altere o recurso e reaplique. Ao trocar valores de um Secret consumido como ambiente, execute `kubectl -n "$ns" rollout restart deployment/arara-loja`. Para retirar a aplicação, `kubectl -n "$ns" delete araraapp loja` inicia a coleta dos recursos dependentes pelo Kubernetes. Secrets e dados do banco permanecem externos. Não remova a CRD enquanto houver aplicações de outros namespaces.
+To update the application, edit and reapply the resource. After changing a Secret used for environment variables, run `kubectl -n "$ns" rollout restart deployment/arara-loja`.
 
-## Testes locais
+To remove the application, run `kubectl -n "$ns" delete araraapp loja`. Kubernetes garbage-collects the dependent resources. Secrets and database contents remain in place. Keep the CRD installed while applications in other namespaces still use it.
 
-O pacote possui workspace e lockfile próprios. O teste de integração simula a API Kubernetes em TCP local e verifica paginação, criação, idempotência, disponibilidade, correção de alterações, concorrência, exclusão e conflitos de proprietário. Ele não requer kubeconfig. Para validar também os recursos gerados com `kubeconform`, forneça um diretório local com `deployment-apps-v1.json` e `service-v1.json` no formato standalone strict.
+## Local tests
+
+The package has its own workspace and lockfile. The integration test simulates the Kubernetes API over local TCP. It covers pagination, creation, idempotence, availability, drift correction, concurrent updates, deletion, and ownership conflicts. It runs without a kubeconfig. To check the generated resources with `kubeconform` as well, provide a local directory containing `deployment-apps-v1.json` and `service-v1.json` in standalone strict format.
 
 ```sh
 cd operator
@@ -87,4 +91,4 @@ cargo test --locked
 KUBE_SCHEMA_DIR=/caminho/schemas cargo test --locked validate_children -- --ignored
 ```
 
-A simulação não executa políticas de admissão, agendamento, coleta de dependentes nem autenticação TLS de um cluster. Valide a instalação no ambiente de destino seguindo os passos acima.
+The simulation does not exercise cluster admission policies, scheduling, garbage collection, or TLS authentication. Verify the installation in the target environment using the steps above.

@@ -1,185 +1,187 @@
-# Validação do Arara 1.0.0
+# Arara 1.0.0 validation
 
-**310 testes Rust passaram no workspace principal e 7 no Operator.** Na suíte principal, 268 passaram localmente e 42 em execuções de integração. Os outros 21 exigem [Oracle 19c e OCI](oracle19c.md). O driver, os contratos Oracle, a sonda e uma API com esse driver compilaram. Não houve conexão a uma instância Oracle. A contagem exclui repetições sob outras features.
+**English** · [Português (Brasil)](pt-BR/validacao.md) · [All guides](README.md)
 
-| Integração | Resultado |
+**310 Rust tests passed in the main workspace and 7 passed in the Operator.** In the main suite, 268 tests passed locally and 42 passed in integration runs. The remaining 21 tests require [Oracle 19c and OCI](oracle19c.md). The Oracle driver, contract tests, probe, and a generated API using that driver all compiled. The tests did not connect to a live Oracle instance. The counts exclude repeated runs with other feature combinations.
+
+| Integration | Result |
 | --- | --- |
-| PostgreSQL 17.12 com TLS | 29 testes, incluindo isolamento de auditoria por tenant e rollback quando a gravação da trilha falha |
-| Redis, RabbitMQ e Kafka | 8, 2 e 1 testes. O cenário de jobs também foi repetido com TLS |
-| OIDC e Compose | 1 teste de descoberta dos quatro emissores e 1 de configuração para ambos os drivers |
-| Aplicação gerada | 202 verificações HTTP com Keycloak 26.4.2, incluindo equivalência entre portal e exportação offline. Entregas locais via WS e SSE e entre duas instâncias com Redis |
-| [SDKs](sdk.md) | TypeScript 5.9.3 em modo estrito e Node.js 24. CRUD e leitura GraphQL por HTTP com PostgreSQL. Mutações GraphQL e SSE com Fetch simulado |
-| [Vault](vault.md) | Vault 1.20.4 local com TLS e KV v2, token restrito, migração, POST, GET, auditoria e métricas. Login por Kubernetes com resposta simulada |
-| [Portal](portal.md) | Chromium em 320, 390, 860 e 1420 px. Busca, cópia e navegação, download dos contratos e consulta GraphQL |
-| [Operator](operator.md) | 7 testes com API Kubernetes simulada e validação dos recursos por kubeconform |
-| Helm e mTLS | 26 recursos válidos, quatro políticas Istio e testes de cliente e servidor com certificados em HTTP e gRPC |
-| [Carga](carga-integrada.md) | 18.432 chamadas medidas sem falhas, 4.816 gravações correlacionadas com a trilha SQL. Rodadas curtas em loopback |
-| [Distribuição](publicacao.md) | 6 pacotes verificados por Cargo e consumidos em aplicação isolada. Simulação do envio ao crates.io concluída. Publicação pública pendente de credencial |
+| PostgreSQL 17.12 with TLS | 29 tests, including audit isolation by tenant and rollback when writing the audit trail fails |
+| Redis, RabbitMQ, and Kafka | 8, 2, and 1 tests respectively. The jobs scenario also ran over TLS |
+| OIDC and Compose | 1 discovery test covering four issuers and 1 configuration test covering both drivers |
+| Generated application | 202 HTTP checks with Keycloak 26.4.2, including equivalence between the portal and offline exports. Local WebSocket and SSE delivery and cross-instance delivery with Redis |
+| [SDKs](sdk.md) | TypeScript 5.9.3 in strict mode and Node.js 24. CRUD and GraphQL reads over HTTP with PostgreSQL. GraphQL mutations and SSE with a mock Fetch implementation |
+| [Vault](vault.md) | Local Vault 1.20.4 with TLS and KV v2, a restricted token, migration, POST, GET, auditing, and metrics. Kubernetes login with a simulated response |
+| [Portal](portal.md) | Chromium at widths of 320, 390, 860, and 1,420 px. Search, copy, navigation, contract downloads, and a GraphQL query |
+| [Operator](operator.md) | 7 tests against a simulated Kubernetes API and resource validation with kubeconform |
+| Helm and mTLS | 26 valid resources, four Istio policies, and HTTP and gRPC tests with client and server certificates |
+| [Load testing](carga-integrada.md) | 18,432 measured requests without failures and 4,816 writes matched to the SQL audit trail. Short runs over loopback |
+| [Distribution](publicacao.md) | Cargo verified 6 packages, which an isolated application then consumed. The crates.io dry run completed. Publishing to crates.io still requires credentials |
 
-Use `cargo test --locked --workspace --all-features` e `cargo test --locked --manifest-path operator/Cargo.toml` como ponto de partida. O [guia do Operator](operator.md) explica a validação adicional com kubeconform. O [roteiro da API](testes-api.md) descreve os serviços externos. Passaram também Rustfmt, Clippy com erros para avisos, Rustdoc e os projetos gerados com três recursos para os dois drivers. Não houve implantação em um cluster Kubernetes, execução da malha em cluster ou construção de imagem com Docker.
+Start with `cargo test --locked --workspace --all-features` and `cargo test --locked --manifest-path operator/Cargo.toml`. The [Operator guide](operator.md) explains additional validation with kubeconform. The [API test guide](testes-api.md) describes the external services. Rustfmt, Clippy with warnings treated as errors, Rustdoc, and generated projects with three resources for each driver also passed. Validation did not include deploying to Kubernetes, running the service mesh in a cluster, or building a Docker image.
 
-## Histórico da v0.9.0
+## v0.9.0 results
 
-**290 testes Rust distintos passaram** em Linux com Rust 1.98. Dos 310 testes do workspace, 249 rodaram com todas as features na suíte local e 41 em rodadas de integração externa. Os 20 testes que faltam exigem Oracle Client e uma instância Oracle de teste. As repetições com configurações diferentes não aumentam os totais.
+**290 distinct Rust tests passed** on Linux with Rust 1.98. Of the 310 workspace tests, 249 ran in the local suite with all features enabled and 41 ran in external integration tests. The remaining 20 require Oracle Client and an Oracle test instance. Repeating tests under different configurations did not increase the totals.
 
-| Execução | Aprovações | Cobertura |
+| Test run | Passed | Coverage |
 | --- | ---: | --- |
-| Workspace local | 249 | Inclui GraphQL, flags, resiliência, validações de SQL, painel e geração de projetos |
-| PostgreSQL 17.12 com TLS | 28 | Inclui reservas distribuídas, rejeição de gravações atrasadas, conflitos de versão, projeções, replay e integração atômica com a Outbox |
-| Redis | 8 | Inclui presença das réplicas, média ponderada, separação por aplicação e expiração |
-| RabbitMQ | 2 | Jobs, publicação persistente, grupos, reentrega e tratamento de falhas |
-| Kafka | 1 | Grupos, persistência, retomada de entrega e isolamento de falhas |
-| Descoberta OIDC | 1 | Google, GitLab.com e ambientes de homologação e produção do gov.br |
-| Compose | 1 | Validação das configurações geradas para os dois bancos |
+| Local workspace | 249 | GraphQL, flags, resilience, SQL validation, dashboard, and project generation |
+| PostgreSQL 17.12 with TLS | 28 | Distributed leases, rejection of late writes, version conflicts, projections, replay, and atomic Outbox integration |
+| Redis | 8 | Replica presence, weighted averages, application isolation, and expiration |
+| RabbitMQ | 2 | Jobs, persistent publishing, groups, redelivery, and failure handling |
+| Kafka | 1 | Groups, persistence, resuming delivery, and failure isolation |
+| OIDC discovery | 1 | Google, GitLab.com, and the gov.br staging and production environments |
+| Compose | 1 | Validation of generated configurations for both databases |
 
-## Contratos da API e operação
+## API contracts and operations
 
-O [roteiro da API](testes-api.md) realizou **199 verificações HTTP** usando PostgreSQL, Keycloak 26.4.2, Redis e RabbitMQ locais. Foram 48 verificações de CRUD, 14 de Admin e telemetria, 18 de gateway, 37 de isolamento e cota, 13 de GraphQL e 69 de operação integrada. WebSocket e SSE entregaram 12 notificações e duas réplicas entregaram as dez notificações esperadas via Redis Pub/Sub.
+The [API test suite](testes-api.md) performed **199 HTTP checks** with local instances of PostgreSQL, Keycloak 26.4.2, Redis, and RabbitMQ. These covered CRUD (48), Admin and telemetry (14), gateway (18), isolation and quotas (37), GraphQL (13), and integrated operations (69). WebSocket and SSE delivered 12 notifications. Two replicas delivered all ten expected notifications over Redis Pub/Sub.
 
-- A consulta GraphQL com um campo permitido e um proibido retornou os dados permitidos, `null` no outro campo e erro com código 403. Os testes também verificaram audiência incorreta, troca de tenant, paginação, aliases, limites e recusa de mutations automáticas.
-- Em PostgreSQL, dois pools disputaram a mesma Saga. O teste cobriu expiração da reserva, recusa de uma gravação atrasada e retomada com compensação. O teste da aplicação gerada confirmou o estado do diário SQL em processos distintos.
-- A projeção CQRS foi reconstruída a partir de 257 eventos. Os testes incluíram concorrência, lacuna no histórico e rollback da gravação conjunta de eventos e Outbox.
-- A aplicação gerada executou três réplicas do Admin com consultas autenticadas. O Chromium 158 verificou os filtros, o controle de acesso, o reenvio da Outbox e a interface em quatro larguras. A [captura do catálogo](instancias.png) corresponde a outra execução local com quatro processos.
-- O cliente Python verificou gRPC com TLS e mTLS. O teste HTTPS de Discovery e Gateway fez duas leituras com certificado e verificou sete cenários de recusa. Consulte o [roteiro de mTLS](mesh.md).
-- A verificação do chart executou quatro perfis de lint estrito e validou 26 recursos contra schemas Kubernetes 1.32. As quatro políticas nos dois perfis da malha passaram nos schemas de CRDs do Istio 1.27.3. As verificações com `istioctl validate` e `istioctl analyze --use-kube=false` foram locais.
-- Passaram a formatação, o Clippy e a documentação com avisos tratados como erros. Os projetos gerados com drivers PostgreSQL e Oracle receberam três recursos e compilaram com os exemplos. Ambos passaram também em `cargo check --no-default-features`.
+- A GraphQL query requesting one authorized field and one forbidden field returned the allowed data, `null` for the other field, and an error with code 403. Tests also covered an incorrect audience, tenant switching, pagination, aliases, limits, and rejection of automatic mutations.
+- In PostgreSQL, two pools competed for the same saga. The test covered lease expiration, rejection of a late write, and recovery with compensation. The generated application test confirmed SQL journal state across separate processes.
+- The CQRS projection was rebuilt from 257 events. Tests included concurrent access, a gap in the history, and rollback of a combined event and Outbox write.
+- The generated application ran three Admin replicas with authenticated queries. Chromium 158 verified filters, access control, Outbox retries, and the UI at four viewport widths. The [catalog screenshot](instancias.png) comes from a separate local run with four processes.
+- The Python client tested gRPC with TLS and mTLS. The Discovery and Gateway HTTPS test performed two reads with a certificate and checked seven rejection scenarios. See the [mTLS guide](mesh.md).
+- Chart checks ran four strict lint profiles and validated 26 resources against Kubernetes 1.32 schemas. All four policies across the two mesh profiles passed validation against Istio 1.27.3 CRD schemas. Both `istioctl validate` and `istioctl analyze --use-kube=false` ran locally.
+- Formatting, Clippy, and documentation checks passed with warnings treated as errors. The generated PostgreSQL and Oracle projects each used three resources and compiled with the examples. Both also passed `cargo check --no-default-features`.
 
-## Desempenho e limites
+## Performance and limitations
 
-Foram 450 mil operações no benchmark em memória e 90 mil requisições HTTP medidas em loopback, sem erros. Com oito clientes, a mediana da vazão foi de 13.544 respostas válidas por segundo. A mediana do p95 das três rodadas foi de 0,807 ms. O [guia de desempenho](performance.md) inclui os resultados brutos, comandos e limites para CI.
+The in-memory benchmark completed 450,000 operations, and the loopback HTTP test measured 90,000 requests with no errors. With eight clients, median throughput reached 13,544 valid responses per second. Median p95 latency across the three runs was 0.807 ms. The [performance guide](performance.md) includes raw results, commands, and thresholds for CI.
 
-A carga usou um catálogo em memória, sem TLS, autenticação ou banco. O gerador e o servidor dividiram uma máquina de desenvolvimento. Os resultados não estimam a capacidade de produção. Não houve construção de imagens em daemon Docker, implantação em Kubernetes ou teste de tráfego em uma malha Istio ativa. As migrations e os fluxos distribuídos ainda precisam de execução em Oracle real.
+The workload used an in-memory catalog without TLS, authentication, or a database. The generator and server shared a development machine. These results cannot predict production capacity. Validation excluded Docker daemon image builds, Kubernetes deployment, and traffic through a running Istio mesh. Migrations and distributed workflows still need testing against a live Oracle database.
 
-## Histórico da v0.8.0
+## v0.8.0 results
 
-**258 testes Rust distintos passaram** em Linux com Rust 1.98. O workspace tem 276 testes, dos quais 53 são de integração externa. Além dos 223 testes da execução padrão com todas as features, passaram 35 testes externos. Os 18 restantes exigem Oracle Client e um banco Oracle de teste.
+**258 distinct Rust tests passed** on Linux with Rust 1.98. The workspace contained 276 tests, including 53 external integration tests. In addition to the 223 tests in the standard all-features run, 35 external tests passed. The remaining 18 require Oracle Client and an Oracle test database.
 
-| Execução | Aprovações | Cobertura |
+| Test run | Passed | Coverage |
 | --- | ---: | --- |
-| Workspace com todas as features | 223 | Inclui gateway, gRPC, diário de sagas, SQL da Outbox, painel e geração de projetos |
-| PostgreSQL 17.12 com TLS | 23 | ORM, schemas, concorrência, rollback da Outbox e deduplicação transacional |
-| Redis | 7 | Cache, limites, descoberta, Cron e distribuição em tempo real |
-| RabbitMQ 4.0.5 | 2 | Jobs e barramento persistente, incluindo repetição com TLS |
-| Kafka 4.3.2 | 1 | Persistência, reentrega, grupos e isolamento das falhas |
-| Descoberta OIDC | 1 | Metadados e chaves de Google, GitLab.com e ambientes de homologação e produção do gov.br |
-| Docker Compose | 1 | Configuração das variantes PostgreSQL e Oracle com os perfis de eventos e jobs |
+| Workspace with all features | 223 | Gateway, gRPC, saga journal, Outbox SQL, dashboard, and project generation |
+| PostgreSQL 17.12 with TLS | 23 | ORM, schemas, concurrency, Outbox rollback, and transactional deduplication |
+| Redis | 7 | Cache, limits, discovery, Cron, and real-time distribution |
+| RabbitMQ 4.0.5 | 2 | Jobs and persistent event bus, including a repeat run over TLS |
+| Kafka 4.3.2 | 1 | Persistence, redelivery, groups, and failure isolation |
+| OIDC discovery | 1 | Metadata and keys for Google, GitLab.com, and the gov.br staging and production environments |
+| Docker Compose | 1 | PostgreSQL and Oracle variant configurations with event and job profiles |
 
-### Testes complementares
+### Additional tests
 
-- A API gerada, com Keycloak 26.4.2, PostgreSQL, Redis e RabbitMQ, passou em **169 verificações HTTP**. Foram 48 de CRUD, 14 de Admin e telemetria, 15 de gateway, 37 de isolamento e limites e 55 de Outbox e Operações. WebSocket e SSE entregaram 12 notificações. Duas réplicas com Redis Pub/Sub entregaram as dez notificações esperadas. Veja o [roteiro](testes-api.md).
-- A falha forçada na gravação do evento desfez a gravação do produto. Com o broker indisponível, a pendência sobreviveu ao reinício da API e manteve o ID ao ser publicada. O teste de reenvio simulou o estado de falha definitiva e verificou papéis, confirmação e preservação do ID.
-- Kafka e RabbitMQ recuperaram os eventos com o mesmo ID após reiniciar os brokers com seus respectivos dados. O exemplo da Outbox com PostgreSQL produziu dois efeitos de negócio para três entregas, incluindo uma repetição. O exemplo de Saga retomou o processamento em outro processo após interrupção forçada.
-- O [cliente Python](../tests/grpc_tls.py) verificou o serviço Rust por gRPC com TLS. A execução do [Arara Admin](admin.md) no Chromium 158 incluiu 18 chamadas gRPC, filtros, permissões e reenvio em uma aplicação de teste. A interface foi verificada com larguras de 390, 760, 1.024 e 1.420 pixels.
-- O [teste de implantação](../deploy/check.sh) validou 19 recursos contra os schemas do Kubernetes 1.32, comparou os manifestos com o chart, executou quatro perfis de lint estrito do Helm e conferiu a rejeição de 13 configurações inválidas.
-- Passaram as verificações de formatação, Clippy e documentação com avisos tratados como erros. Os dois projetos gerados com três CRUDs compilaram com a plataforma e os exemplos. As variantes sem plataforma passaram no `cargo check`. O conjunto de fontes usado no contexto do Dockerfile também compilou localmente.
+- The generated API passed **169 HTTP checks** with Keycloak 26.4.2, PostgreSQL, Redis, and RabbitMQ. They covered CRUD (48), Admin and telemetry (14), gateway (15), isolation and limits (37), and Outbox and Operations (55). WebSocket and SSE delivered 12 notifications. Two replicas using Redis Pub/Sub delivered all ten expected notifications. See the [test guide](testes-api.md).
+- Forcing an event write to fail rolled back the product write. With the broker unavailable, the pending event survived an API restart and retained its ID when published. The retry test simulated a permanent failure and checked roles, confirmation, and ID preservation.
+- Kafka and RabbitMQ recovered events with their original IDs after the brokers restarted with their respective data. The PostgreSQL Outbox example produced two business effects from three deliveries, including one duplicate. The saga example resumed processing in another process after forced termination.
+- The [Python client](../tests/grpc_tls.py) verified the Rust service over gRPC with TLS. The [Arara Admin](admin.md) test in Chromium 158 covered 18 gRPC calls, filters, permissions, and retries in a test application. It checked the UI at widths of 390, 760, 1,024, and 1,420 pixels.
+- The [deployment test](../deploy/check.sh) validated 19 resources against Kubernetes 1.32 schemas, compared manifests with the chart, ran four strict Helm lint profiles, and confirmed rejection of 13 invalid configurations.
+- Formatting, Clippy, and documentation checks passed with warnings treated as errors. Both generated projects with three CRUD resources compiled with the platform and examples. The variants without the platform passed `cargo check`. The source files in the Dockerfile build context also compiled locally.
 
-### Limites
+### Limitations
 
-Os testes usaram processos locais. O ambiente não disponibilizou daemon Docker, cluster Kubernetes ou Oracle real. As imagens, a instalação em cluster e a execução das migrations no Oracle precisam de validação nesses ambientes. O suporte a Saga desta versão usa SQLite com um diário por instância. Os testes de recuperação não simulam a perda do volume.
+Tests used local processes. The environment had no Docker daemon, Kubernetes cluster, or live Oracle database. Images, cluster installation, and Oracle migrations still need validation in those environments. Saga support in this release used SQLite with a separate journal per instance. The recovery tests did not simulate volume loss.
 
-## Histórico da v0.7.0
+## v0.7.0 results
 
-**226 testes Rust distintos passaram** em Linux com Rust 1.98. O workspace tem 244 testes, incluindo os de integração externa. A primeira rodada executou 196. Das 48 verificações externas, 30 foram executadas em rodadas específicas. As 18 restantes dependem de Oracle Client e de uma instância Oracle de teste.
+**226 distinct Rust tests passed** on Linux with Rust 1.98. The workspace contained 244 tests including external integrations. The first run executed 196. Of the 48 external checks, 30 ran separately. The remaining 18 require Oracle Client and an Oracle test instance.
 
-| Execução | Aprovações | Cobertura |
+| Test run | Passed | Coverage |
 | --- | ---: | --- |
-| Workspace com todas as features | 196 | Inclui macros, Admin, Cron, descoberta, circuitos, publicação, métricas e propagação de contexto entre dois servidores |
-| PostgreSQL 17.12 com TLS 1.3 | 20 | Operações do ORM, migrations, schemas, transações e vínculos |
-| Redis 7.4.8 | 7 | Cache, limite distribuído, registro, expiração, coordenação do Cron, eventos entre réplicas e reconexão |
-| RabbitMQ 4.0.5 | 1 | Confirmação, tentativas e reentrega. A repetição com TLS não soma outro teste |
-| Descoberta OIDC | 1 | Metadados e chaves de Google, GitLab.com e dois ambientes do gov.br. A consulta de produção do gov.br passou após ampliar o prazo |
-| Docker Compose | 1 | Validação da configuração dos projetos gerados nos dois bancos com o perfil de jobs |
+| Workspace with all features | 196 | Macros, Admin, Cron, discovery, circuit breakers, publishing, metrics, and context propagation between two servers |
+| PostgreSQL 17.12 with TLS 1.3 | 20 | ORM operations, migrations, schemas, transactions, and account linking |
+| Redis 7.4.8 | 7 | Cache, distributed rate limiting, registration, expiration, Cron coordination, cross-replica events, and reconnection |
+| RabbitMQ 4.0.5 | 1 | Acknowledgments, retries, and redelivery. The repeat run over TLS counted once |
+| OIDC discovery | 1 | Metadata and keys for Google, GitLab.com, and two gov.br environments. The gov.br production query passed after increasing the timeout |
+| Docker Compose | 1 | Validation of generated project configurations for both databases with the jobs profile |
 
-O código passou em `cargo fmt --all --check`, Clippy com `-D warnings`, documentação com avisos tratados como erros e builds com features isoladas. Os projetos da CLI para PostgreSQL e Oracle receberam três recursos, passaram pela verificação dos exemplos e compilaram a API e o worker. O [roteiro de testes de API](testes-api.md) reproduz o fluxo.
+The code passed `cargo fmt --all --check`, Clippy with `-D warnings`, documentation checks with warnings treated as errors, and builds with individual features enabled. The CLI generated three resources for each PostgreSQL and Oracle project. Both projects passed example checks and built the API and worker. The [API test guide](testes-api.md) reproduces this workflow.
 
-### Integrações do servidor
+### Server integrations
 
-- PostgreSQL, Redis e Keycloak 26.4.2 executaram em processos locais. Foram 48 verificações de CRUD, 37 de isolamento e cota e 14 de painel, autorização e métricas. A inicialização recusou a ativação do painel com autenticação desativada. O perfil de leitura não pôde alterar a agenda.
-- WebSocket e SSE entregaram 12 notificações no teste de tickets. Na verificação do Redis Pub/Sub, duas réplicas, dois tenants e quatro assinaturas SSE resultaram nas dez entregas esperadas. Não houve evento duplicado ou enviado ao outro tenant.
-- Prometheus 3.13.7 coletou o endpoint protegido. O OpenTelemetry Collector 0.145.0 recebeu 619 spans para 619 requisições. O Grafana OSS 12.4.17 exibiu os oito painéis com dados. O `promtool` e a validação de `telemetry/compose.yaml` passaram.
-- O Chromium 158 abriu o [Arara Admin](admin.md) em cinco larguras de 390 a 1.400 pixels. O teste exercitou login inválido e válido, as cinco seções, pausa e retomada do Cron e encerramento da sessão, sem chamadas a origens externas.
+- PostgreSQL, Redis, and Keycloak 26.4.2 ran as local processes. There were 48 CRUD checks, 37 isolation and quota checks, and 14 dashboard, authorization, and metrics checks. Startup rejected attempts to enable the dashboard without authentication. The reader role could not change the schedule.
+- WebSocket and SSE delivered 12 notifications in the ticket test. In the Redis Pub/Sub test, two replicas, two tenants, and four SSE subscriptions produced the ten expected deliveries. No events were duplicated or sent to the wrong tenant.
+- Prometheus 3.13.7 scraped the protected endpoint. OpenTelemetry Collector 0.145.0 received 619 spans for 619 requests. Grafana OSS 12.4.17 displayed data in all eight panels. Both `promtool` checks and validation of `telemetry/compose.yaml` passed.
+- Chromium 158 opened [Arara Admin](admin.md) at five widths ranging from 390 to 1,400 pixels. The test exercised invalid and valid sign-ins, all five sections, pausing and resuming Cron, and sign-out without contacting external origins.
 
-A validação de Prometheus, Collector e Grafana usou os arquivos do projeto com caminhos, endereços e portas de teste ajustados para processos locais. O ambiente não tinha daemon Docker. A construção e execução das imagens, o acesso a Oracle real, Redis com TLS e execução em Windows ficam fora dessa validação. O Collector de demonstração não persiste os traces.
+Validation of Prometheus, the Collector, and Grafana used project files with paths, addresses, and test ports adjusted for local processes. The environment had no Docker daemon. Tests excluded building and running images, accessing live Oracle, Redis over TLS, and Windows. The demo Collector does not persist traces.
 
-## Histórico da v0.6.0
+## v0.6.0 results
 
-**186 testes Rust distintos passaram** com Rust 1.98 em Linux. O total considera uma única execução de cada teste, mesmo quando repetido com outra configuração. As 18 integrações com Oracle real ainda dependem de Oracle Client e uma instância de testes.
+**186 distinct Rust tests passed** on Linux with Rust 1.98. Each test counted once even when repeated with another configuration. The 18 live Oracle integrations still require Oracle Client and a test instance.
 
-| Execução | Aprovações | Cobertura |
+| Test run | Passed | Coverage |
 | --- | ---: | --- |
-| Workspace com todas as features | 161 | Framework, ORM, geradores, supervisor de desenvolvimento, DI, isolamento de escopos, conexões WebSocket e SSE |
-| PostgreSQL 17.12 com TLS 1.3 | 20 | Inclui migração de schemas independentes com o mesmo modelo |
-| Redis 7.4.8 | 2 | Cache e 64 solicitações concorrentes de dois clientes para uma cota de oito |
-| RabbitMQ 4.0.5 | 1 | ACK, confirmação de publicação, retries, falhas e reentrega. Também repetido com TLS |
-| Descoberta OIDC | 1 | Metadados de Google, GitLab.com e dos dois ambientes do gov.br |
-| Docker Compose 5.8.1 | 1 | Configuração dos projetos PostgreSQL e Oracle, incluindo o perfil de jobs |
+| Workspace with all features | 161 | Framework, ORM, generators, development supervisor, dependency injection, scope isolation, WebSocket and SSE connections |
+| PostgreSQL 17.12 with TLS 1.3 | 20 | Included migration of independent schemas using the same model |
+| Redis 7.4.8 | 2 | Cache and 64 concurrent requests from two clients sharing a quota of eight |
+| RabbitMQ 4.0.5 | 1 | ACK, publisher confirms, retries, failures, and redelivery. Repeated over TLS |
+| OIDC discovery | 1 | Metadata for Google, GitLab.com, and both gov.br environments |
+| Docker Compose 5.8.1 | 1 | PostgreSQL and Oracle project configurations, including the jobs profile |
 
-### Aplicações geradas e testes adicionais
+### Generated applications and additional tests
 
-A instalação local da CLI e a geração de três recursos foram repetidas para os dois drivers. Ambos os projetos passaram em formatação, Clippy e compilação da API e do exemplo de jobs. O exemplo de controllers respondeu às requisições com os dois valores de nome esperados. O supervisor detectou um erro de compilação, manteve a versão anterior e aplicou a correção no próximo build. O teste de encerramento do supervisor rodou em Linux.
+Local CLI installation and generation of three resources ran for both drivers. Both projects passed formatting and Clippy checks and built the API and jobs example. The controller example returned both expected name values. The supervisor detected a compilation error, kept the previous version running, and applied the fix on the next build. The supervisor shutdown test ran on Linux.
 
-O [roteiro de integração](testes-api.md) usou PostgreSQL, Redis e Keycloak 26.4.2 descartáveis. A aplicação passou nas 48 verificações do contrato da v0.5 e em 37 verificações adicionais com duas réplicas. O mesmo usuário consultou produtos de ID igual em schemas diferentes. Atualizar o primeiro preservou o cache do segundo. A cota foi compartilhada entre as réplicas. A indisponibilidade do Redis com limite obrigatório devolveu 503.
+The [integration suite](testes-api.md) used disposable PostgreSQL, Redis, and Keycloak 26.4.2 instances. The application passed all 48 v0.5 contract checks and 37 additional checks with two replicas. The same user queried products with identical IDs in separate schemas. Updating the first preserved the second's cache. Both replicas shared the quota. When rate limiting was mandatory and Redis was unavailable, the API returned 503.
 
-Duas conexões WebSocket e duas SSE receberam, cada uma, os três eventos de gravação do tenant autorizado. Foram verificadas também a recusa de outra origem, a expiração, a impossibilidade de reutilizar o ticket e a ausência de eventos do outro tenant. No Chromium, a demonstração de tempo real atualizou o contador e respondeu ao eco. O Swagger UI carregou apenas recursos locais e devolveu 200 na consulta com Bearer. A especificação da API gerada passou na validação do schema OpenAPI 3.0.
+Two WebSocket connections and two SSE connections each received three write events for the authorized tenant. The test also verified rejection of another origin, ticket expiration, prevention of ticket reuse, and absence of events from the other tenant. In Chromium, the real-time demo updated the counter and responded to the echo request. Swagger UI loaded only local assets and returned 200 for the Bearer-authenticated query. The generated API specification passed OpenAPI 3.0 schema validation.
 
-O ambiente não tinha daemon Docker. A validação do Compose não incluiu a construção ou execução das imagens, nem o socket Unix compartilhado do PostgreSQL. O script de inicialização e o acesso com a conta da aplicação foram exercitados via TCP local. Não houve teste com Oracle real, Redis via TLS ou Windows. Na v0.6 o [hub de eventos](realtime.md) funcionava apenas no processo local.
+The environment had no Docker daemon. Compose validation excluded image builds, running images, and the shared PostgreSQL Unix socket. The initialization script and application account access were tested over local TCP. The tests did not cover live Oracle, Redis over TLS, or Windows. In v0.6 the [event hub](realtime.md) worked only within the local process.
 
-Para repetir, consulte os comandos de [Compose](docker.md), [RabbitMQ](jobs.md), [limite distribuído](rate-limit.md), [Redis](redis.md), [API gerada](testes-api.md) e as seções de verificação local e integração ao final desta página.
+To reproduce these results, see the commands for [Compose](docker.md), [RabbitMQ](jobs.md), [distributed rate limiting](rate-limit.md), [Redis](redis.md), and the [generated API](testes-api.md), along with the local and integration test sections at the end of this page.
 
-## Histórico da v0.5.0
+## v0.5.0 results
 
-| Execução | Resultado |
+| Test run | Result |
 | --- | --- |
-| Workspace com todas as features | 135 testes locais passaram |
-| PostgreSQL 17.12 com TLS 1.3 | 19 testes passaram |
-| Redis 7.4.8 | 1 teste de integração passou, incluindo expiração e invalidação concorrente |
-| Descoberta OIDC | 1 teste passou para Google, GitLab.com e os ambientes de homologação e produção do gov.br |
-| [Aplicação gerada](testes-api.md) | 48 requisições HTTP verificadas com PostgreSQL, Redis e Keycloak 26.4.2 locais |
-| Swagger UI | Contrato validado contra o schema OpenAPI 3.0. Chromium carregou os arquivos locais e recebeu 200 no GET autenticado de produtos |
-| Oracle | Executável gerado e driver compilados. Os 18 testes com banco real seguem pendentes |
+| Workspace with all features | 135 local tests passed |
+| PostgreSQL 17.12 with TLS 1.3 | 19 tests passed |
+| Redis 7.4.8 | 1 integration test passed, covering expiration and concurrent invalidation |
+| OIDC discovery | 1 test passed for Google, GitLab.com, and the gov.br staging and production environments |
+| [Generated application](testes-api.md) | 48 HTTP requests verified with local PostgreSQL, Redis, and Keycloak 26.4.2 |
+| Swagger UI | Contract validated against the OpenAPI 3.0 schema. Chromium loaded local assets and received 200 for an authenticated GET on products |
+| Oracle | The generated executable and driver compiled. All 18 live database tests remain pending |
 
-Os **156 testes Rust** somam 135 locais, 19 de PostgreSQL, um de Redis e um de descoberta OIDC. As requisições da aplicação e o teste no navegador são verificações adicionais. A suíte local também foi verificada com o framework sem as features padrão e com o ORM isolado para Oracle. Os projetos gerados para os dois bancos passaram em formatação, Clippy e build. A validação de Redis em ambiente real usou TCP em loopback. O uso de `rediss://` com TLS aguarda homologação.
+The **156 Rust tests** comprised 135 local tests, 19 PostgreSQL tests, one Redis test, and one OIDC discovery test. Application requests and the browser test were additional checks. The local suite also ran with the framework's default features disabled and with the ORM configured for Oracle alone. Generated projects for both databases passed formatting, Clippy, and build checks. The live Redis test used TCP over loopback. TLS with `rediss://` still needs validation.
 
-Para repetir os testes, use o [roteiro da API](testes-api.md), o [teste do Redis](redis.md) e os comandos ao final deste arquivo.
+To repeat the tests, follow the [API test guide](testes-api.md), the [Redis test guide](redis.md), and the commands at the end of this file.
 
-## Histórico da v0.4.0
+## v0.4.0 results
 
-| Execução | Resultado |
+| Test run | Result |
 | --- | --- |
-| Workspace completo com todas as features | 108 testes locais passaram |
-| PostgreSQL 17.12 com TLS 1.3 | 19 testes de integração passaram |
-| Descoberta OIDC com limites configurados | 1 teste externo passou |
-| Oracle real | 18 testes pendentes |
+| Full workspace with all features | 108 local tests passed |
+| PostgreSQL 17.12 with TLS 1.3 | 19 integration tests passed |
+| OIDC discovery with configured timeouts | 1 external test passed |
+| Live Oracle | 18 tests pending |
 
-O total de **128 testes aprovados** inclui os 97 testes do pacote independente. A formatação, o Clippy e a documentação foram verificados. O contrato HTTP da versão anterior continua testando a integração das rotas com o ORM e o banco real.
+The **128 passing tests** include the 97 tests from the standalone package. Formatting, Clippy, and documentation checks also ran. The previous release's HTTP contract still tests integration between routes, the ORM, and a live database.
 
-A primeira tentativa de descobrir os emissores com os limites padrão não completou na conexão ao GitLab.com. A nova opção de tempo de espera permitiu concluir a descoberta com 15 segundos para conectar e 30 segundos por chamada, sem alterar os padrões de 4 e 8 segundos. O teste conferiu os metadados públicos e as chaves de Google, GitLab.com e dos ambientes de homologação e produção do gov.br. Não houve login ou vínculo com contas reais.
+The first issuer discovery attempt timed out while connecting to GitLab.com with the default settings. The new timeout setting allowed discovery to complete with 15 seconds for connection and 30 seconds per request, preserving the defaults of 4 and 8 seconds. The test checked public metadata and keys for Google, GitLab.com, and the gov.br staging and production environments. It did not sign in to or link real accounts.
 
-## Cobertura da v0.4
+## v0.4 coverage
 
-| Recurso | Validação |
+| Feature | Validation |
 | --- | --- |
-| [JOINs](../crates/arara-orm/tests/joins.rs) | LEFT JOIN preservou a origem sem destino ativo. A subconsulta IN manteve os parâmetros em ordem |
-| [Savepoints](../crates/arara-orm/tests/savepoints.rs) | Recuperação de conflito de unicidade, veto do hook durante um lote, rollback no nível mais interno, cancelamento e rollback da raiz |
-| [Cascata](../crates/arara-orm/tests/cascade.rs) | Cinco tabelas com chaves estrangeiras e unicidade. Conferidos o ID gerado, a propriedade dos filhos, a preservação de itens omitidos e o rollback por falha |
-| [UUID e JSON](../crates/arara-orm/tests/types.rs) | Relações e consultas com UUID, JSONB, distinção entre SQL NULL e JSON null e ida e volta de valores em lote |
-| [Schemas e paginação](../crates/arara-orm/tests/schema_page.rs) | Dois schemas com chaves iguais e conteúdo diferente. Preload, JOIN, paginação, exclusão lógica, savepoint e recusa de subconsulta entre schemas |
-| [Gerador](gerador.md) | Leitura de catálogo real, mapeamento da coluna `type` e compilação da saída como biblioteca independente e via Arara Web |
-| [Telemetria](telemetria.md) | Dois eventos para duas leituras, dentro e fora de transação. Validados os contadores e a ausência do SQL e dos parâmetros. Um consumidor externo também exportou o histograma de duração e o contador de linhas |
+| [JOINs](../crates/arara-orm/tests/joins.rs) | LEFT JOIN preserved a source row without an active target. The IN subquery preserved parameter order |
+| [Savepoints](../crates/arara-orm/tests/savepoints.rs) | Recovery from a uniqueness violation, hook veto during a batch, innermost rollback, cancellation, and root transaction rollback |
+| [Cascades](../crates/arara-orm/tests/cascade.rs) | Five tables with foreign keys and uniqueness constraints. Checks covered the generated ID, child ownership, preservation of omitted items, and rollback on failure |
+| [UUID and JSON](../crates/arara-orm/tests/types.rs) | UUID relationships and queries, JSONB, the distinction between SQL NULL and JSON null, and round trips for batch values |
+| [Schemas and pagination](../crates/arara-orm/tests/schema_page.rs) | Two schemas with identical keys and different content. Preloading, JOINs, pagination, soft deletes, savepoints, and rejection of cross-schema subqueries |
+| [Generator](gerador.md) | Reading a live database catalog, mapping the `type` column, and compiling the generated code as a standalone library and through Arara Web |
+| [Telemetry](telemetria.md) | Two events for two reads, inside and outside a transaction. Checks verified counters and the absence of SQL and parameters. An external consumer also exported the duration histogram and row counter |
 
-A suíte existente continua cobrindo o contrato original de CRUD, as migrations versionadas, o AutoMigrate, a exclusão lógica, os hooks, as escritas em lote e os preloads aninhados. O exemplo de catálogo passou duas vezes e a consulta de verificação confirmou que as três tabelas estavam vazias no final.
+The existing suite still covers the original CRUD contract, versioned migrations, AutoMigrate, soft deletes, hooks, batch writes, and nested preloads. The catalog example passed twice. A verification query confirmed that all three tables were empty at the end.
 
-Um consumidor externo compilou os exemplos dos guias de schema, cascata, JOINs, tipos e savepoints. O exemplo de schema consultou um pedido aberto e verificou que, após a aprovação, a contagem de abertos passou de um a zero.
+An external consumer compiled examples from the schema, cascade, JOIN, type, and savepoint guides. The schema example queried an open order and verified that approval reduced the open count from one to zero.
 
-## Limites
+## Limitations
 
-O driver Oracle compilou com a feature isolada e em conjunto com PostgreSQL. Os testes locais verificaram geração de SQL, metadados simulados, conversão dos tipos e comportamento do executor. Sem Oracle Client e instância de teste neste ambiente, a execução de DDL e DML no Oracle ainda requer [homologação](oracle-orm.md). Para o teste de schema Oracle, configure um usuário de testes com nome SQL simples e permissão para criar objetos no próprio schema. A verificação com dois schemas distintos foi executada somente no PostgreSQL.
+The Oracle driver compiled with only the Oracle feature enabled and with PostgreSQL enabled as well. Local tests covered SQL generation, simulated metadata, type conversion, and executor behavior. The environment lacked Oracle Client and a test instance, so Oracle DDL and DML execution still require [validation](oracle-orm.md). For the Oracle schema test, configure a test user with a simple SQL identifier and permission to create objects in its own schema. The test involving two distinct schemas ran only on PostgreSQL.
 
-A telemetria é opcional e os resultados não são um benchmark. O teste de PostgreSQL requer um banco descartável com permissão para criar schemas, permissão de DDL no schema `public` e `public` como schema padrão.
+Telemetry is optional. These results describe functional coverage. See the performance section for benchmarks. The PostgreSQL test requires a disposable database with permission to create schemas, DDL privileges on the `public` schema, and `public` as the default schema.
 
-## Repetir a verificação local
+## Repeat local checks
 
-Na raiz da distribuição, use Rust estável com Cargo, rustfmt e Clippy. A validação foi feita com Rust 1.98.0 em Linux.
+From the distribution root, use stable Rust with Cargo, rustfmt, and Clippy. Validation ran on Linux with Rust 1.98.0.
 
 ```sh
 cargo fmt --all --check
@@ -188,18 +190,18 @@ cargo test --locked --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 ```
 
-## Repetir os testes de integração
+## Repeat integration tests
 
-Configure as [variáveis do banco](bancos.md). Os testes de escrita criam e removem tabelas. Use apenas uma instância descartável com esquema exclusivo, permissão de DDL e, no Oracle, quota no tablespace. Uma falha pode deixar objetos que precisam ser removidos. Escolha o comando correspondente ao banco.
+Configure the [database environment variables](bancos.md). Write tests create and drop tables. Use only a disposable instance with a dedicated schema, DDL privileges, and, for Oracle, a tablespace quota. A failure may leave objects that require cleanup. Choose the command for your database.
 
-Para a suíte completa, aplique primeiro o [esquema de identidades](identidades-sql.md) de `sql/postgres.sql` ou `sql/oracle.sql`. Os testes de identidade inserem dados fictícios e os preservam.
+For the full suite, first apply the [identity schema](identidades-sql.md) from `sql/postgres.sql` or `sql/oracle.sql`. Identity tests insert fictional data and leave it in place.
 
 ```sh
 ARARA_ORM_TEST=1 ARARA_TEST_ACCOUNTS=1 cargo test --locked --workspace --all-features -- --ignored postgres
 ARARA_ORM_TEST=1 ARARA_TEST_ACCOUNTS=1 cargo test --locked --workspace --all-features -- --ignored oracle
 ```
 
-Para executar apenas o ORM, substitua `--workspace` por `-p arara-orm`. Esse subconjunto dispensa o esquema de identidades. A descoberta OIDC usa internet e é independente dos bancos.
+To run only the ORM tests, replace `--workspace` with `-p arara-orm`. This subset does not require the identity schema. OIDC discovery requires internet access and runs independently of the databases.
 
 ```sh
 ARARA_OIDC_CONNECT_MS=15000 ARARA_OIDC_REQUEST_MS=30000 cargo test --locked -p arara --all-features --lib discovery_live -- --ignored --nocapture

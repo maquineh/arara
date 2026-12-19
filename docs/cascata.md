@@ -1,10 +1,12 @@
-# Persistência em cascata
+# Cascading writes
 
-Use `arara_orm::cascade::Cascade` para gravar um pai e seus dependentes na mesma transação. No Arara Web o caminho é `arara::orm::cascade::Cascade`. A operação só percorre os ramos declarados. Uma coleção omitida ou vazia preserva todas as linhas existentes.
+**English** · [Português (Brasil)](pt-BR/cascata.md) · [All guides](README.md)
 
-## Criar uma pessoa com perfil, telefones e grupos
+Use `arara_orm::cascade::Cascade` to write a parent and its dependents in one transaction. In Arara Web, use `arara::orm::cascade::Cascade`. The operation follows only the branches you declare. Omitting a collection or passing an empty one preserves all existing rows.
 
-O modelo `Pessoa` recebe o ID do banco. O ORM preenche a coluna `pessoa_id` de cada dependente em memória antes da gravação. Os grupos já existem. A função de ligação cria um registro novo para cada grupo, com as duas chaves e o papel inicial da pessoa.
+## Create a person with a profile, phone numbers, and groups
+
+The database generates the ID for `Pessoa`. Before writing each dependent, the ORM sets its `pessoa_id` field in memory. The groups already exist. The function that builds the association creates a new row for each group with both keys and the person's initial role.
 
 ```rust
 use arara_orm::{Database, Model, Result, cascade::Cascade};
@@ -85,27 +87,27 @@ async fn atualizar(db: &Database, pessoa: &Pessoa, telefone: &Telefone) -> Resul
 }
 ```
 
-Crie as tabelas antes de executar o exemplo. Defina as FKs para `pessoas.id` e `grupos.id` nas [migrations](migrations.md). Use `UNIQUE (pessoa_id)` em `perfis` para garantir a cardinalidade 1:1 e `UNIQUE (pessoa_id, grupo_id)` em `participacoes`. O [AutoMigrate](automigrate.md) não infere essas restrições.
+Create the tables before running this example. Define the foreign keys referencing `pessoas.id` and `grupos.id` in your [migrations](migrations.md). Add `UNIQUE (pessoa_id)` to `perfis` to enforce a one-to-one relationship and `UNIQUE (pessoa_id, grupo_id)` to `participacoes`. [AutoMigrate](automigrate.md) does not infer these constraints.
 
-## Comportamento
+## Behavior
 
-| Etapa | `create()` | `save()` |
+| Step | `create()` | `save()` |
 | --- | --- | --- |
-| Pai | Insere e devolve o modelo com a chave | Atualiza pela chave. Retorna `Ok(())` em caso de sucesso |
-| `has_one`, `has_many` | Insere os filhos com a chave do pai | Atualiza filhos existentes pela chave de cada um e pela FK do pai |
-| `many_to_many` | Cria vínculos com destinos existentes | Acrescenta apenas os vínculos novos enviados |
-| Coleção ausente ou vazia | Não grava filhos nesse ramo | Preserva registros e vínculos anteriores |
+| Parent | Inserts the parent and returns the model with its key | Updates by key. Returns `Ok(())` on success |
+| `has_one`, `has_many` | Inserts children with the parent's key | Updates existing children using each child's key and its foreign key to the parent |
+| `many_to_many` | Creates links to existing targets | Adds only the new links you supply |
+| Missing or empty collection | Writes no children for that branch | Preserves previous records and links |
 
-- Use chaves compatíveis dos dois lados da relação. As FKs devem ser diferentes da chave primária do filho ou da tabela de ligação. Chaves compostas e PK compartilhada ficam fora desta versão.
-- Em `save`, o pai e os filhos precisam estar ativos. Se um filho pertence a outra pessoa, a atualização afeta zero linhas, a operação devolve `Error::NotFound` e a transação é desfeita. Os campos editáveis são gravados como no `save` comum.
-- A função de ligação recebe o pai com a chave definitiva e o destino informado. Seus campos de chave são conferidos antes da inclusão. Em `save`, envie somente as participações novas. A tentativa de recriar um par protegido por UNIQUE falha e reverte a operação. Destinos repetidos na mesma lista são recusados.
-- Os destinos N:N são conferidos no banco em lotes de até 900 chaves com `FOR UPDATE`, respeitando a exclusão lógica. Mantenha a transação curta. A função de ligação recebe os dados do chamador. Faça as verificações de autorização e de regras de negócio antes de gravar.
-- A operação usa os [hooks](ciclo.md) de cada modelo. Os filhos e os vínculos usam inserção em [lotes](lotes.md). A entrada permanece intacta. Para recuperar os IDs dos filhos, use uma consulta com [preload](preload.md).
-- Os ramos ligam os dependentes diretamente ao pai. Para operações em níveis adicionais, componha chamadas dentro de `db.transaction(async |tx| { ... })` e use `Cascade::new(tx, &pai)`. Propague falhas com `?`. Uma falha invalida a unidade de trabalho em andamento. Não há remoção automática em cascata.
+- Use compatible keys on both sides of the relationship. Foreign keys must differ from the primary key of the child or join table. This version does not support composite or shared primary keys.
+- For `save`, both the parent and the children must be active. If a child belongs to another person, the update affects zero rows, the operation returns `Error::NotFound`, and the transaction rolls back. Editable fields follow the usual `save` behavior.
+- The function that builds the association receives the parent with its final key and the supplied target. The ORM checks the link's key fields before inserting it. For `save`, supply only new memberships. Recreating a pair protected by UNIQUE fails and rolls back the operation. The ORM also rejects duplicate targets in the same list.
+- The ORM checks many-to-many targets in the database in batches of up to 900 keys using `FOR UPDATE`. These checks respect soft deletes. Keep the transaction short. The function that builds the link receives caller-supplied data. Check permissions and business rules before writing.
+- Each model's [hooks](ciclo.md) run during the operation. The ORM inserts children and links in [batches](lotes.md) and leaves the input unchanged. To retrieve child IDs, run a query with [preloading](preload.md).
+- Each branch connects dependents directly to the parent. For deeper relationships, combine calls inside `db.transaction(async |tx| { ... })` and use `Cascade::new(tx, &pai)`. Propagate errors with `?`. A failure invalidates the current unit of work. The ORM does not cascade deletes automatically.
 
-## Verificação
+## Verification
 
-O [teste de integração](../crates/arara-orm/tests/cascade.rs) cria cinco tabelas de teste com restrições de integridade. Use apenas um esquema descartável, vazio e com permissão para DDL. Configure o [driver](bancos.md) e escolha o comando de integração correspondente ao banco.
+The [integration test](../crates/arara-orm/tests/cascade.rs) creates five test tables with integrity constraints. Use an empty, disposable schema with DDL permissions. Configure the [driver](bancos.md) and run the integration command for your database.
 
 ```sh
 cargo test --locked -p arara-orm --all-features --test cascade

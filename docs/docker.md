@@ -1,10 +1,12 @@
-# Dockerfile e Compose gerados
+# Generated Dockerfile and Compose configuration
 
-Cada projeto de `arara new` recebe um `Dockerfile` de duas etapas, `.dockerignore`, `compose.yaml`, um exemplo de jobs e instruções para o banco escolhido. A geração funciona sem Docker. Para construir a imagem, use Docker com BuildKit e Compose 2.17 ou posterior, com suporte a contextos adicionais.
+**English** · [Português (Brasil)](pt-BR/docker.md) · [All guides](README.md)
 
-## Subir uma aplicação PostgreSQL de desenvolvimento
+Each project created by `arara new` includes a two-stage `Dockerfile`, `.dockerignore`, `compose.yaml`, a jobs example, and instructions for the selected database. You can generate a project without Docker. To build the image, use Docker with BuildKit and Compose 2.17 or later with support for additional build contexts.
 
-Com a CLI instalada, na raiz do Arara, indique a cópia local que servirá como contexto de código. O exemplo cria o diretório da aplicação ao lado do framework.
+## Run a PostgreSQL application in development
+
+Install the CLI and start in the Arara repository root. Point the build context at your local checkout. The example creates the application directory alongside the framework.
 
 ```sh
 export ARARA_CONTEXT="$PWD"
@@ -14,7 +16,7 @@ cd loja
 arara generate crud produto nome:string:max=120 preco:i64:min=0 ativo:bool
 ```
 
-Use o bloco do `README.md` gerado para criar o `.env` com permissões restritas e credenciais hexadecimais aleatórias. Informe `ARARA_KEYCLOAK_ISSUER` com a URL HTTPS exata do realm, alcançável pelo contêiner da API. Configure a audiência e os papéis do [Keycloak](keycloak.md) para o cliente `loja`. Para a conexão do navegador aos eventos, defina `ARARA_STREAM_ORIGIN` com a origem exata da página. Saiba mais em [WebSocket e SSE](realtime.md).
+Follow the instructions in the generated `README.md` to create an `.env` file with restricted permissions and random hexadecimal credentials. Set `ARARA_KEYCLOAK_ISSUER` to the exact HTTPS URL of the realm. The API container must be able to reach it. Configure the audience and [Keycloak](keycloak.md) roles for the `loja` client. For browser connections to the event stream, set `ARARA_STREAM_ORIGIN` to the exact origin of the page. See [WebSocket and SSE](realtime.md).
 
 ```sh
 docker compose --profile jobs config --quiet
@@ -22,7 +24,7 @@ docker compose --profile jobs build
 docker compose run --rm api plan
 ```
 
-O modo `--quiet` valida sem exibir credenciais interpoladas. Confira o plano e aplique as alterações em um banco descartável. O esquema é criado por um comando separado da inicialização da API.
+The `--quiet` option validates the configuration without printing interpolated credentials. Review the plan and apply the changes to a disposable database. A separate command creates the schema before the API starts.
 
 ```sh
 docker compose run --rm api migrate
@@ -32,15 +34,15 @@ docker compose --profile jobs run --rm worker publish acme 123
 docker compose --profile jobs logs worker
 ```
 
-| Serviço | Função e configuração |
+| Service | Purpose and configuration |
 | --- | --- |
-| `api` | Binário Rust executado com UID 10001, sem capabilities e com sistema de arquivos somente leitura. A porta fica em `127.0.0.1:3000` no host. Ajuste `ARARA_PORT` se necessário |
-| `postgres` | PostgreSQL 17 com volume de dados e socket Unix, sem TCP. `docker/init.sql` cria uma conta própria para a API. A conta pode criar tabelas em `public` e não é superusuária |
-| `redis` | Redis com autenticação e volume. Atende ao [cache](redis.md) e ao [limite por janela](rate-limit.md), configurado para 60 requisições em 60 segundos |
-| `rabbitmq` | Broker com hostname estável e volume de dados. Integra os perfis `jobs` e `events` |
-| `worker` | Consumidor de `examples/jobs.rs` no perfil `jobs`. Aguarda o broker ficar saudável antes de iniciar |
+| `api` | Runs the Rust binary as UID 10001 with no Linux capabilities and a read-only filesystem. The host listens on `127.0.0.1:3000`. Set `ARARA_PORT` to change the port |
+| `postgres` | PostgreSQL 17 with a data volume and Unix socket. TCP is disabled. `docker/init.sql` creates a dedicated API account with permission to create tables in `public` and no superuser privileges |
+| `redis` | Authenticated Redis with a volume. Backs the [cache](redis.md) and [window-based rate limiter](rate-limit.md), configured for 60 requests in 60 seconds |
+| `rabbitmq` | Message broker with a stable hostname and a data volume. Included in the `jobs` and `events` profiles |
+| `worker` | Runs the `examples/jobs.rs` consumer in the `jobs` profile. Waits for the broker to pass its health check before starting |
 
-Para habilitar dois tenants novos, acrescente `ARARA_TENANTS=acme:loja_a,bravo:loja_b` ao `.env`, suba o PostgreSQL e crie os schemas antes do `plan`. No exemplo, apenas o administrador cria os schemas. A conta da API passa a ser proprietária deles.
+To enable two new tenants, add `ARARA_TENANTS=acme:loja_a,bravo:loja_b` to `.env`, start PostgreSQL, and create the schemas before running `plan`. In this example, only the administrator creates schemas. The API account owns them.
 
 ```sh
 docker compose up -d --wait postgres
@@ -50,11 +52,11 @@ CREATE SCHEMA loja_b AUTHORIZATION arara;
 SQL
 ```
 
-Ativar tenants em um banco com dados em `public` não transfere registros para os novos schemas. Planeje a migração dos dados e a autorização dos clientes antes de alterar o serviço.
+Enabling tenants leaves existing records in `public`. Plan how to move the data and authorize clients before changing the service.
 
-## Eventos do CRUD com RabbitMQ
+## CRUD events with RabbitMQ
 
-Com a imagem compilada e o `.env` preparado, exporte as opções abaixo em todas as etapas. O perfil `events` ativa o RabbitMQ sem iniciar o worker de jobs. Para um banco já em uso, planeje a interrupção das escritas enquanto atualiza o schema e as réplicas.
+After building the image and preparing `.env`, export the following settings and keep them in effect throughout the procedure. The `events` profile starts RabbitMQ without the jobs worker. For an existing database, schedule a pause in writes while updating the schema and replicas.
 
 ```sh
 export ARARA_DURABLE_BACKEND=rabbitmq ARARA_OUTBOX=1
@@ -64,7 +66,7 @@ docker compose --profile events up -d --wait rabbitmq
 docker compose run --rm api plan
 ```
 
-Revise as tabelas e o índice indicados no plano. Aplique o SQL em um banco de desenvolvimento e inicie a API.
+Review the tables and index in the plan. Apply the SQL to a development database and start the API.
 
 ```sh
 docker compose run --rm api migrate
@@ -72,17 +74,19 @@ docker compose --profile events up -d
 curl -i http://127.0.0.1:3000/health/ready
 ```
 
-Para Kafka, configure o broker externo conforme o [guia de eventos](durable.md) e dispense o perfil `events`. O Compose encaminha as variáveis de gateway e Admin, incluindo `ARARA_GATEWAY_ROUTES` e `ARARA_ADMIN`. O período de encerramento da API é de 60 segundos.
+For Kafka, configure an external broker as described in the [events guide](durable.md) and omit the `events` profile. Compose forwards gateway and Admin settings, including `ARARA_GATEWAY_ROUTES` and `ARARA_ADMIN`. The API has a 60-second shutdown grace period.
 
-## Ativar a plataforma
+## Enable platform features
 
-O Compose encaminha `ARARA_PORTAL`, `ARARA_AUDIT` e `ARARA_AUDIT_KEY` ao serviço `api`. A auditoria exige preparação do schema com `ARARA_AUDIT=1`. Para usar [Vault](vault.md), monte os arquivos de CA e de token para leitura pelo UID 10001 em um override do Compose, configure os caminhos internos, endereço, mount e caminho KV. As credenciais do PostgreSQL local, do Redis e do RabbitMQ continuam necessárias para iniciar os próprios serviços. O bootstrap do Vault é executado pelo binário da API.
+Compose passes `ARARA_PORTAL`, `ARARA_AUDIT`, and `ARARA_AUDIT_KEY` to the `api` service. Auditing requires schema preparation with `ARARA_AUDIT=1`.
 
-Para testar o diário de Saga compartilhado e o armazenamento de eventos no banco da API, defina `ARARA_SAGA_SQL=1` e `ARARA_EVENT_STORE=1` antes de `plan` e `migrate`. Mantenha essas opções ao iniciar a API. O Compose encaminha também `ARARA_GRAPHQL`, `ARARA_ADMIN_CLUSTER`, `ARARA_ADMIN_CLUSTER_PREFIX`, `ARARA_INSTANCE_ID`, `ARARA_FLAGS` e `ARARA_RESILIENCE`. O [guia de políticas](policies.md) traz configurações JSON de exemplo. Para ativar o [mTLS](mesh.md), monte os diretórios em modo de leitura e configure os caminhos internos do contêiner.
+To use [Vault](vault.md), add a Compose override that mounts the CA and token files with read access for UID 10001. Configure their paths inside the container, the Vault address, the mount, and the KV path. The API binary runs the Vault bootstrap process. Local PostgreSQL, Redis, and RabbitMQ still need their own credentials to start.
 
-## Adicionar gRPC e o diário SQLite de sagas
+To test the shared saga journal and event store in the API database, set `ARARA_SAGA_SQL=1` and `ARARA_EVENT_STORE=1` before `plan` and `migrate`. Keep both settings when starting the API. Compose also forwards `ARARA_GRAPHQL`, `ARARA_ADMIN_CLUSTER`, `ARARA_ADMIN_CLUSTER_PREFIX`, `ARARA_INSTANCE_ID`, `ARARA_FLAGS`, and `ARARA_RESILIENCE`. See the [policy guide](policies.md) for sample JSON configurations. To enable [mTLS](mesh.md), mount the directories read-only and configure their paths inside the container.
 
-O Compose básico publica somente HTTP. Para habilitar gRPC e Saga, salve o exemplo em `compose.override.yaml` ao lado do `compose.yaml`. Configure `TLS_DIR` como diretório com certificado e chave PEM legíveis pelo UID 10001, `SAGA_DIR` como diretório persistente gravável pelo mesmo UID e `ARARA_GRPC_TOKEN` como segredo aleatório exclusivo. Ambos os diretórios devem existir fora do código-fonte. Use um certificado que corresponda ao endereço de conexão.
+## Add gRPC and a SQLite saga journal
+
+The base Compose configuration publishes only HTTP. To enable gRPC and sagas, save the example as `compose.override.yaml` next to `compose.yaml`. Set `TLS_DIR` to a directory containing a PEM certificate and key readable by UID 10001. Set `SAGA_DIR` to a persistent directory writable by the same UID. Both directories must exist outside the source tree. Set `ARARA_GRPC_TOKEN` to a unique random secret. Use a certificate that matches the address clients connect to.
 
 ```yaml
 services:
@@ -91,7 +95,7 @@ services:
       - "127.0.0.1:50051:50051"
     environment:
       ARARA_GRPC_BIND: "0.0.0.0:50051"
-      ARARA_GRPC_TOKEN: "${ARARA_GRPC_TOKEN:?configure o token gRPC}"
+      ARARA_GRPC_TOKEN: "${ARARA_GRPC_TOKEN:?set the gRPC token}"
       ARARA_GRPC_CERT: /etc/arara/grpc/tls.crt
       ARARA_GRPC_KEY: /etc/arara/grpc/tls.key
       ARARA_SAGA_PATH: /var/lib/arara/sagas.sqlite
@@ -100,33 +104,37 @@ services:
       - "${SAGA_DIR:?configure SAGA_DIR}:/var/lib/arara"
 ```
 
-Valide com `docker compose config --quiet` e reinicie com `docker compose up -d`. Mantenha uma réplica por diário. Veja o [guia Kubernetes e Helm](kubernetes.md) para usar um Secret de TLS e um volume persistente.
+Validate the configuration with `docker compose config --quiet` and restart with `docker compose up -d`. Use one replica per journal. See the [Kubernetes and Helm guide](kubernetes.md) for a TLS Secret and persistent volume setup.
 
-## Construção com contexto local ou Git
+## Build with a local or Git context
 
-O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v1.0.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
+Compose uses the project directory as the primary build context. The second context, `framework`, points to `ARARA_CONTEXT`, which defaults to `../arara`. The Dockerfile copies the necessary framework manifests and code, then adjusts the Rust dependency inside the build stage. The host checkout stays intact.
 
-Para construir fora do Compose, execute na pasta do aplicativo com `ARARA_CONTEXT` preenchida.
+Projects generated with `--git` also use the local checkout for Docker builds. Check out the same `v1.0.0` tag to keep both environments in sync. The build runs without GitHub credentials.
+
+To build outside Compose, set `ARARA_CONTEXT` and run the following command from the application directory.
 
 ```sh
 docker buildx build --load --build-context framework="$ARARA_CONTEXT" -t loja:dev .
 ```
 
-Um novo tipo de arquivo de entrada, como um template HTML ou `build.rs`, pode exigir uma nova regra em `.dockerignore`. Use apenas fontes confiáveis no contexto do framework. Mantenha segredos fora do código. Para uma distribuição de produção, fixe as imagens por digest, mantenha o lockfile do projeto, separe credenciais de migração das credenciais de execução e use a gestão de segredos do ambiente.
+If you add a new kind of input file, such as an HTML template or `build.rs`, you may need to update `.dockerignore`. Use only trusted sources in the framework context. Keep secrets out of the code. For production, pin images by digest, retain the project lockfile, separate migration credentials from runtime credentials, and use your environment's secret management system.
 
-## Variante Oracle
+## Oracle variant
 
-`arara new estoque --db oracle` gera uma configuração para [Oracle externo](bancos.md). A imagem recebe as bibliotecas de sistema. O Instant Client Basic para Linux da arquitetura da imagem deve estar descompactado em `OCI_DIR` no host. `ORA_NET_DIR` contém os arquivos de Oracle Net e a wallet se necessária. O Compose monta as duas pastas somente para leitura, em `/opt/oracle/instantclient` e `/opt/oracle/network`. Permita leitura ao UID 10001. Informe `ARARA_ORACLE_DSN` via TCPS, `ARARA_ORACLE_USER` e `ARARA_ORACLE_PASSWORD`. Confirme o plano antes de executar DDL.
+`arara new estoque --db oracle` generates a configuration for an [external Oracle database](bancos.md). The image includes the required system libraries. On the host, unpack the Linux Instant Client Basic package for the image architecture into `OCI_DIR`. Place Oracle Net files and the wallet, if needed, in `ORA_NET_DIR`.
 
-## Encerrar e repetir a validação
+Compose mounts both directories read-only at `/opt/oracle/instantclient` and `/opt/oracle/network`, respectively. Grant UID 10001 read access. Use TCPS for `ARARA_ORACLE_DSN` and set `ARARA_ORACLE_USER` and `ARARA_ORACLE_PASSWORD`. Check the plan before executing DDL.
 
-`docker compose --profile jobs down` preserva os volumes. Conserve as credenciais para o próximo início. Uma troca dos valores no arquivo de ambiente não muda automaticamente as contas persistidas.
+## Shut down and repeat validation
 
-A suíte da CLI verifica a geração das duas variantes. Com o binário autônomo do Compose, valide também o resultado da interpolação sem iniciar serviços. Execute na raiz do Arara.
+`docker compose --profile jobs down` preserves the volumes. Keep the credentials for the next startup. Editing the environment file alone leaves the credentials of existing accounts unchanged.
+
+The CLI test suite checks generation for both database variants. With the standalone Compose binary, you can also validate interpolation without starting services. Run these commands from the Arara repository root.
 
 ```sh
 cargo test --locked -p arara-cli --test deploy
 ARARA_COMPOSE_BIN=/caminho/docker-compose cargo test --locked -p arara-cli --test deploy -- --ignored
 ```
 
-Referências de configuração do Docker para [contextos adicionais](https://docs.docker.com/reference/compose-file/build/#additional_contexts) e [dependências entre serviços](https://docs.docker.com/reference/compose-file/services/#depends_on).
+See Docker's configuration references for [additional contexts](https://docs.docker.com/reference/compose-file/build/#additional_contexts) and [service dependencies](https://docs.docker.com/reference/compose-file/services/#depends_on).

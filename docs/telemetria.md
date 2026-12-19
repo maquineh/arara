@@ -1,22 +1,24 @@
-# Telemetria de operações SQL
+# SQL operation telemetry
 
-A telemetria é opcional. Habilite `telemetry` na biblioteca independente ou `orm-telemetry` no Arara Web, junto com `postgres` ou `oracle`. O ORM cria os instrumentos no primeiro uso e os reaproveita. **Instale o provedor global de métricas antes da primeira consulta**, inclusive antes do AutoMigrate. Se esse passo for omitido, os eventos de `tracing` continuam disponíveis, mas os instrumentos podem ficar ligados a um provedor sem exportação durante toda a execução.
+**English** · [Português (Brasil)](pt-BR/telemetria.md) · [All guides](README.md)
 
-## O que se mede
+Telemetry is optional. Enable `telemetry` in the standalone library or `orm-telemetry` in Arara Web, together with `postgres` or `oracle`. The ORM creates instruments on first use and reuses them. **Install the global meter provider before the first query**, including AutoMigrate. If you skip this step, `tracing` events remain available, but the instruments may stay bound to a provider that never exports metrics for the lifetime of the process.
 
-Cada comando SQL enviado pelo executor do ORM registra a duração e, conforme o resultado, um contador de linhas ou de falhas. Uma gravação em lote com três instruções produz três medições. O tempo é o observado pelo cliente durante a chamada SQL. Os comandos internos de controle dos savepoints, a abertura e o encerramento da transação e os callbacks da aplicação não são cronometrados como etapas independentes.
+## What the ORM measures
 
-| Instrumento no escopo `arara-orm` | Tipo | Interpretação |
+For each SQL statement it sends, the ORM executor records duration and updates either a row counter or a failure counter. A batch write with three statements produces three measurements. The duration covers the SQL call as observed by the client. The ORM does not time internal savepoint commands, transaction start and end, or application callbacks as separate steps.
+
+| Instrument in the `arara-orm` scope | Type | Meaning |
 | --- | --- | --- |
-| `db.client.operation.duration` | Histograma em segundos | Duração de cada operação. A contagem do histograma inclui sucessos e falhas |
-| `arara.orm.operation.errors` | Contador de falhas | Incrementa uma vez por comando com erro ou espera cancelada |
-| `arara.orm.operation.rows` | Contador de linhas | Soma as linhas retornadas pela consulta ou afetadas pela escrita |
+| `db.client.operation.duration` | Histogram in seconds | Duration of each operation. The histogram count includes successes and failures |
+| `arara.orm.operation.errors` | Failure counter | Increments once for each failed statement or canceled wait |
+| `arara.orm.operation.rows` | Row counter | Totals the rows returned by a query or affected by a write |
 
-O atributo `db.system.name` vale `postgresql` ou `oracle.db`. O atributo `db.operation.name` representa a primeira palavra reconhecida, por exemplo `SELECT`, `INSERT` ou `UPDATE`. Um comando desconhecido ou iniciado por comentário recebe `OTHER`. O atributo `error.type` só acompanha falhas. O ORM classifica erros em categorias fixas, como `pool_timeout`, `database` e `decode`. O valor `cancelled` indica que o futuro foi descartado durante a espera. Isso não confirma o estado da transação no servidor. Uma exclusão lógica aparece como `UPDATE`. Um `SELECT COUNT(*)` bem-sucedido retorna uma linha, independentemente do número contido nela.
+The `db.system.name` attribute is either `postgresql` or `oracle.db`. The `db.operation.name` attribute represents the first recognized keyword, such as `SELECT`, `INSERT`, or `UPDATE`. Unknown statements and statements starting with a comment get `OTHER`. Only failures include `error.type`. The ORM uses fixed error categories such as `pool_timeout`, `database`, and `decode`. The value `cancelled` means the future was dropped while waiting. It does not establish the state of the transaction on the server. A soft delete appears as `UPDATE`. A successful `SELECT COUNT(*)` returns one row regardless of the count it contains.
 
-## Configuração local
+## Local setup
 
-Na aplicação consumidora, habilite a feature no Cargo.toml e use a mesma série de versão da API OpenTelemetry no SDK e no exportador. O exemplo usa saída de terminal para desenvolvimento com os pacotes extraídos ao lado da aplicação.
+Enable the feature in the consuming application's Cargo.toml. Use the same OpenTelemetry API version series for the SDK and exporter. This development example exports metrics to the terminal and assumes you unpacked the packages alongside the application.
 
 ```toml
 [dependencies]
@@ -28,7 +30,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-A configuração abaixo faz uma consulta de leitura no PostgreSQL usando as [variáveis do banco](bancos.md) e encerra o provedor explicitamente para concluir a exportação. Execute-a num processo novo. Se já houver um subscriber de logs, acrescente o filtro do ORM à configuração existente e preserve a configuração das demais bibliotecas.
+The following example reads from PostgreSQL using the [database environment variables](bancos.md) and explicitly shuts down the provider to finish exporting. Run it in a fresh process. If you already have a logging subscriber, add the ORM filter to its configuration and keep the settings for other libraries.
 
 ```rust
 use arara_orm::{Database, Executor, Kind, Statement, db::Postgres};
@@ -55,17 +57,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Para usar o Oracle, desative as features padrão do ORM, escolha `features = ["telemetry", "oracle"]` e troque o driver por `Database::from_oracle(arara_orm::db::Oracle::from_env().await?)`. Uma consulta de leitura equivalente é `SELECT CAST(1 AS NUMBER(19)) FROM DUAL`. Para produção, configure um exportador compatível com seu coletor no processo da aplicação. O ORM não configura URL, autenticação, SDK ou política de envio.
+For Oracle, disable the ORM's default features, set `features = ["telemetry", "oracle"]`, and switch the driver to `Database::from_oracle(arara_orm::db::Oracle::from_env().await?)`. An equivalent read query is `SELECT CAST(1 AS NUMBER(19)) FROM DUAL`. In production, configure an exporter compatible with your collector in the application process. The application configures the URL, authentication, SDK, and export policy. The ORM leaves those settings untouched.
 
-## Logs e correlação
+## Logs and correlation
 
-O alvo de `tracing` é `arara_orm::sql`. O span `db.client.operation` herda o contexto de tracing da tarefa atual. Os eventos de sucesso usam DEBUG com `duration_ms`, `failed=false` e `affected`. Falhas usam WARN com `failed=true` e `error.type`. A exportação de spans para um coletor exige que a aplicação instale uma camada de tracing compatível. O provedor de métricas atua separadamente.
+The `tracing` target is `arara_orm::sql`. The `db.client.operation` span inherits the current task's tracing context. Success events use DEBUG with `duration_ms`, `failed=false`, and `affected`. Failures use WARN with `failed=true` and `error.type`. To export spans to a collector, the application must install a compatible tracing layer. The meter provider operates independently.
 
-O módulo registra a categoria do comando sem publicar SQL bruto, parâmetros, nomes de tabelas, schemas, identificadores de clientes ou o texto de erros. Esse limite se aplica ao módulo do ORM. A aplicação e os drivers têm seus próprios logs. Não registre `Statement`, DSNs ou valores vinculados em logs compartilhados. Evite incluir dados do usuário nos spans que envolvem a consulta.
+The module records the statement category and omits raw SQL, parameters, table names, schemas, client identifiers, and error text. This applies to the ORM module. Applications and drivers maintain their own logs. Keep `Statement`, DSNs, and bound values out of shared logs. Avoid including user data in spans surrounding a query.
 
-## Verificação
+## Verification
 
-Os testes locais usam a API de instrumentos do OpenTelemetry com um coletor em memória e um subscriber de teste. Os testes de integração fazem duas leituras, dentro e fora de transação, e conferem que há um evento por comando sem o nome de coluna de teste. Selecione um banco de desenvolvimento configurado.
+Local tests use the OpenTelemetry instrument API with an in-memory collector and a test subscriber. Integration tests perform two reads, one inside a transaction and one outside it. They verify that each statement produces one event and that the event omits the test column name. Choose a configured development database.
 
 ```sh
 cargo test --locked -p arara-orm --all-features --lib telemetry
@@ -73,4 +75,4 @@ ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --all-features --lib -- --igno
 ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --all-features --lib -- --ignored oracle_telemetry
 ```
 
-Consulte as [convenções de métricas de banco de dados](https://opentelemetry.io/docs/specs/semconv/db/database-metrics/), o [construtor do provedor Rust](https://docs.rs/opentelemetry_sdk/0.31.0/opentelemetry_sdk/metrics/struct.MeterProviderBuilder.html) e o [exportador de terminal](https://docs.rs/opentelemetry-stdout/0.31.0/opentelemetry_stdout/struct.MetricExporter.html).
+See the [database metric conventions](https://opentelemetry.io/docs/specs/semconv/db/database-metrics/), [Rust provider builder](https://docs.rs/opentelemetry_sdk/0.31.0/opentelemetry_sdk/metrics/struct.MeterProviderBuilder.html), and [stdout exporter](https://docs.rs/opentelemetry-stdout/0.31.0/opentelemetry_stdout/struct.MetricExporter.html).

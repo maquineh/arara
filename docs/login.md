@@ -1,26 +1,28 @@
-# Configurar a autenticação
+# Configure authentication
 
-## Executar com um provedor real
+**English** · [Português (Brasil)](pt-BR/login.md) · [All guides](README.md)
 
-1. Cadastre um cliente web confidencial no provedor. Para OIDC, use Authorization Code e registre o callback **exato** da tabela. Configure um provedor por vez se estiver validando o ambiente.
-2. Defina `APP_ORIGIN` com a origem pública canônica, sem barra final ou caminho, por exemplo `https://app.example.org`. O exemplo escuta em `127.0.0.1:3000`. Para acesso remoto, termine TLS num proxy reverso local e encaminhe as requisições a essa porta. Restrinja o host aceito no proxy e preserve a origem do navegador. HTTP simples é aceito apenas em loopback.
-3. Gere uma vez uma chave de 32 bytes com `openssl rand -base64 32`. Guarde o resultado em um cofre de segredos e injete-o como `ARARA_IDENTITY_KEY`. A troca dessa chave sem migração separará as identidades dos registros antigos. A demonstração usa chave temporária somente com banco em memória.
-4. Injete as variáveis de pelo menos uma linha da tabela. Em desenvolvimento, uma opção é copiar `.env.example` para `.env`, editar o arquivo e executar `set -a`, `. ./.env` e `set +a` no Bash. Carregue apenas arquivos sob seu controle, com valores corretamente citados e permissões restritas. Variáveis vazias de um provedor ativam a validação de sua configuração.
-5. Inicie com `cargo run --locked --example login`. Escolha `--features postgres`, `--features oracle` ou `--features openid2` se necessário. Selecione o [banco de vínculos](identidades-sql.md) antes do primeiro login.
+## Run with a real provider
 
-Considere `https://app.example.org` a origem de exemplo em todos os callbacks abaixo.
+1. Register a confidential web client with the provider. For OIDC, use the Authorization Code flow and register the **exact** callback URL shown in the table. Configure one provider at a time when verifying your environment.
+2. Set `APP_ORIGIN` to the canonical public origin without a trailing slash or path, such as `https://app.example.org`. The example listens on `127.0.0.1:3000`. For remote access, terminate TLS at a local reverse proxy and forward requests to that port. Restrict the host accepted by the proxy and preserve the browser's origin. Plain HTTP is accepted only on loopback.
+3. Generate a 32-byte key once with `openssl rand -base64 32`. Save the result in a secret manager and inject it as `ARARA_IDENTITY_KEY`. Rotating this key without a migration breaks the link between identities and their existing records. The demo uses a temporary key only with an in-memory database.
+4. Set the variables for at least one provider in the table. In development, you can copy `.env.example` to `.env`, edit it, then run `set -a`, `. ./.env` and `set +a` in Bash. Load only files you control, with correctly quoted values and restricted permissions. Even empty provider variables trigger configuration validation.
+5. Start the example with `cargo run --locked --example login`. Add `--features postgres`, `--features oracle` or `--features openid2` as needed. Choose the [identity database](identidades-sql.md) before the first sign-in.
 
-| Provedor | Variáveis para o exemplo | Retorno registrado |
+All callback examples use `https://app.example.org` as the application origin.
+
+| Provider | Variables for the example | Registered callback |
 | --- | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://app.example.org/auth/google/callback` |
-| GitLab | `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, `GITLAB_ISSUER` opcional | `https://app.example.org/auth/gitlab/callback` |
+| GitLab | `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, optional `GITLAB_ISSUER` | `https://app.example.org/auth/gitlab/callback` |
 | gov.br | `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET`, `GOVBR_ENV` | `https://app.example.org/auth/govbr/callback` |
-| OIDC genérico, inclusive Keycloak | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | `https://app.example.org/auth/oidc/callback` |
-| OpenID 2.0 restrito | `OPENID2_ENDPOINT`, `OPENID2_PREFIX` | [Regras de retorno do legado](openid2.md) |
+| Generic OIDC, including Keycloak | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | `https://app.example.org/auth/oidc/callback` |
+| Restricted OpenID 2.0 | `OPENID2_ENDPOINT`, `OPENID2_PREFIX` | [Legacy callback requirements](openid2.md) |
 
-### Tempo de espera da rede
+### Network timeouts
 
-O cliente OIDC usa 4 segundos para conectar e 8 segundos por requisição. O exemplo de login externo e o teste de descoberta leem `ARARA_OIDC_CONNECT_MS` e `ARARA_OIDC_REQUEST_MS`, em milissegundos. Ambos devem ser inteiros positivos e a espera de conexão deve caber no tempo total da requisição. O login local de demonstração usa os limites padrão. Em aplicações próprias, opte por `provider.http_timeouts_from_env()?` ou configure cada provedor explicitamente.
+The OIDC client allows 4 seconds to connect and 8 seconds per request. The external sign-in example and discovery test read `ARARA_OIDC_CONNECT_MS` and `ARARA_OIDC_REQUEST_MS` in milliseconds. Both must be positive integers and the connection timeout must fit within the total request timeout. The local demo uses the defaults. In your own application, call `provider.http_timeouts_from_env()?` or configure each provider explicitly.
 
 ```rust
 use arara::auth::{AuthError, Provider};
@@ -32,55 +34,55 @@ fn emissor(id: &str, segredo: &str) -> Result<Provider, AuthError> {
 }
 ```
 
-A descoberta e a consulta de chaves são requisições distintas. Confira também o limite total da rota e do proxy. Um teto maior em cada chamada não prolonga automaticamente o limite do servidor.
+Discovery and key retrieval are separate requests. Check the overall route and proxy timeouts too. Raising the limit on individual calls does not automatically extend the server timeout.
 
-### Google e GitLab
+### Google and GitLab
 
-Use os escopos `openid email profile`. No GitLab.com, o emissor padrão é `https://gitlab.com`. Para GitLab Self-Managed, confira o campo `issuer` do documento público da instalação. Para a PRODAM, verifique o documento publicado em `https://git.prodam.am.gov.br/.well-known/openid-configuration` a partir da rede autorizada. O teste desta versão usou só o GitLab.com. Não solicite escopos de repositório apenas para autenticar.
+Use the `openid email profile` scopes. On GitLab.com, the default issuer is `https://gitlab.com`. For GitLab Self-Managed, check the `issuer` field in the installation's public discovery document. For PRODAM, check `https://git.prodam.am.gov.br/.well-known/openid-configuration` from an authorized network. GitLab sign-in tests for this release covered GitLab.com only. Avoid requesting repository scopes for authentication alone.
 
 ### gov.br
 
-O ambiente padrão é `GOVBR_ENV=homologacao` com emissor `https://sso.staging.acesso.gov.br/`. Para produção configure `GOVBR_ENV=producao` com as credenciais correspondentes. O emissor de produção é `https://sso.acesso.gov.br/`. A barra final faz parte dos dois emissores. O exemplo exige HTTPS para esse provedor.
+The default environment is `GOVBR_ENV=homologacao`, with issuer `https://sso.staging.acesso.gov.br/`. For production, set `GOVBR_ENV=producao` and provide the corresponding credentials. The production issuer is `https://sso.acesso.gov.br/`. The trailing slash is part of both issuer identifiers. The example requires HTTPS for this provider.
 
-Registre também o retorno de logout `https://app.example.org/`. Se a sessão tiver autenticado ou vinculado pelo gov.br, a saída local redireciona o navegador ao logout do gov.br com esse destino fixo. Google, GitLab, OIDC genérico e OpenID 2.0 têm logout local.
+Also register `https://app.example.org/` as the logout return URL. If the session used gov.br for sign-in or identity linking, local sign-out redirects the browser to the gov.br logout endpoint with this fixed destination. Google, GitLab, generic OIDC and OpenID 2.0 use local sign-out.
 
-Os escopos iniciais seguem o roteiro de integração e incluem `openid email profile govbr_confiabilidades govbr_confiabilidades_idtoken`. Restrinja `GOVBR_SCOPES` aos escopos autorizados e necessários ao serviço. O framework sempre inclui `openid`. Confira os escopos aprovados mesmo se o documento de descoberta listar um conjunto diferente do roteiro.
+The default scopes follow the integration guide and include `openid email profile govbr_confiabilidades govbr_confiabilidades_idtoken`. Restrict `GOVBR_SCOPES` to the scopes approved for and required by the service. The framework always includes `openid`. Check your approved scopes even if the discovery document lists a different set from the guide.
 
-O exemplo usa o ID token para autenticar. Ele não utiliza o access token para consultar APIs nem implementa regras de nível bronze, prata, ouro ou MFA. Se o serviço exigir essas condições, valide os tokens e atributos correspondentes conforme o roteiro e aplique uma política específica antes de conceder acesso. A interface de exemplo ainda precisa passar pela revisão de identidade visual e pela homologação do órgão.
+The example authenticates with the ID token. It does not call APIs with the access token or enforce bronze, silver, gold or MFA requirements. If your service requires any of these, validate the relevant tokens and attributes according to the integration guide and enforce a specific policy before granting access. The sample interface still needs a visual identity review and formal approval by the agency.
 
-### OIDC genérico
+### Generic OIDC
 
-Use o emissor exato do realm, por exemplo `https://id.example.org/realms/prodam`, incluindo eventual prefixo do servidor. Não forneça a URL do endpoint de autorização nem o sufixo de descoberta. O cliente espera Discovery e JWKS, autenticação do cliente por Basic, PKCE S256 e ID tokens RS256 ou RS512 para uma audiência. Cadastre apenas emissores administrativamente confiáveis. Instale a CA corporativa no repositório de confiança quando necessário.
+Use the exact issuer of the realm, such as `https://id.example.org/realms/prodam`, including any server path prefix. Omit the authorization endpoint and the discovery suffix. The client expects Discovery and JWKS, HTTP Basic client authentication, PKCE S256 and RS256 or RS512 ID tokens for a single audience. Register only issuers trusted by your administrators. Install the corporate CA in the trust store when necessary.
 
-## Contrato HTTP
+## HTTP contract
 
-| Método e caminho | Resultado |
+| Method and path | Result |
 | --- | --- |
-| GET `/auth/providers` | Nomes dos provedores configurados |
-| GET `/auth/{nome}/login` | Inicia o login e redireciona ao provedor. Com sessão ativa, devolve 409 |
-| GET `/auth/{nome}/callback` | Valida o retorno, estabelece sessão e redireciona para `/` |
-| GET `/auth/me` | `user_id`, `provider`, `providers` e `csrf_token`. Sem sessão devolve 401 |
-| POST `/auth/{nome}/link` | Inicia o vínculo de outra identidade. Exige sessão recente e proteção CSRF |
-| POST `/auth/logout` | Revoga a sessão local, remove os cookies e redireciona. Exige proteção CSRF |
+| GET `/auth/providers` | Names of configured providers |
+| GET `/auth/{nome}/login` | Starts sign-in and redirects to the provider. Returns 409 if a session is already active |
+| GET `/auth/{nome}/callback` | Validates the callback, establishes a session and redirects to `/` |
+| GET `/auth/me` | Returns `user_id`, `provider`, `providers` and `csrf_token`, or 401 without a session |
+| POST `/auth/{nome}/link` | Starts linking another identity. Requires a recent session and CSRF protection |
+| POST `/auth/logout` | Revokes the local session, clears cookies and redirects. Requires CSRF protection |
 
-Para vincular ou sair, envie `X-CSRF-Token` ou o campo `csrf_token` em formulário URL-encoded, usando o valor de `/auth/me`. As demais rotas protegidas com métodos de escrita exigem o cabeçalho. Se o navegador enviar `Origin`, o valor deverá coincidir com `APP_ORIGIN`. Mantenha a UI na mesma origem. CORS em outras rotas não muda essa validação. No exemplo, um formulário faz a navegação completa até o provedor.
+To link an identity or sign out, send the value from `/auth/me` in the `X-CSRF-Token` header or the `csrf_token` field of a URL-encoded form. Other protected routes that use write methods require the header. If the browser sends an `Origin` header, it must match `APP_ORIGIN`. Keep the UI on the same origin. CORS settings on other routes do not affect this check. The example uses a form to navigate the browser to the provider.
 
-## Sessões e vínculo
+## Sessions and identity linking
 
-- O estado de autorização é de uso único e vale por cinco minutos. Um cookie aleatório correlaciona o retorno com o navegador. Cada navegador mantém um fluxo pendente por vez. A última tentativa substitui o cookie anterior.
-- O cliente OIDC valida assinatura, emissor, audiência, expiração, data de emissão e nonce, além de `azp` e `at_hash` quando presentes. O cache de Discovery e JWKS dura cinco minutos. Uma rotação inesperada de chave pode requerer nova tentativa depois da expiração do cache.
-- A conta local usa um identificador aleatório. O banco guarda o emissor e um HMAC-SHA256 do sujeito contextualizado pelo emissor. Isso evita guardar em claro o CPF que pode aparecer no `sub` do gov.br. E-mails coincidentes não unem contas. O framework não devolve ID token ou access token ao navegador.
-- Para entrar com dois provedores na mesma conta, entre pelo primeiro e use **Vincular** antes de efetuar um login independente pelo segundo. A sessão precisa ter até dez minutos desde o login local. Credenciais já associadas a outra conta produzem 409. A versão inicial não transfere, mescla nem desvincula contas.
-- O vínculo renova o cookie e o token CSRF sem prorrogar a sessão. A sessão padrão dura uma hora. O builder aceita `session_ttl` de um segundo a um dia. O cookie é HttpOnly, SameSite=Lax e, sob HTTPS, Secure com prefixo `__Host-`.
-- `auth.protect` aceita todos os provedores cadastrados. Para uma operação que exige uma fonte de autenticação específica, use `auth.require_provider("govbr", rotas)?`. Isso verifica qual provedor iniciou a sessão. Vincular uma identidade não eleva as permissões da sessão em curso.
-- Sessões e fluxos pendentes residem em memória, com limites de 16.384 e 4.096 por processo. Reiniciar o processo encerra sessões. Em múltiplas réplicas, use afinidade de sessão incluindo o callback ou implemente armazenamento compartilhado com consumo atômico antes de distribuir o tráfego.
-- Antes de produção, aplique limites de tráfego no proxy, desabilite o registro de query strings, cookies e tokens em todas as camadas, sincronize os relógios e revise as políticas de acesso. Teste também negação de consentimento, expiração, rotação de chaves, perda de sessão e logout com cada cliente cadastrado.
+- Authorization state is single-use and valid for five minutes. A random cookie correlates the callback with the browser. Each browser can have one pending flow at a time. The latest attempt replaces the previous cookie.
+- The OIDC client validates the signature, issuer, audience, expiration, issue time and nonce. It also checks `azp` and `at_hash` when present. The Discovery and JWKS cache lasts five minutes. Unexpected key rotation may require a retry after the cache expires.
+- The local account has a random ID. The database stores the issuer and an HMAC-SHA256 of the subject scoped to that issuer. This avoids storing a plaintext Brazilian taxpayer number (CPF) when gov.br includes it in `sub`. Matching email addresses never merge accounts. The framework keeps ID tokens and access tokens out of the browser.
+- To use two providers for the same account, sign in with the first and select **Vincular** (Link) before signing in independently with the second. The local sign-in must be no more than ten minutes old. Credentials already linked to another account produce a 409 response. This initial implementation does not support transfers, merges or unlinking.
+- Linking refreshes the cookie and CSRF token without extending the session. Sessions last one hour by default. The builder accepts a `session_ttl` from one second to one day. Cookies use HttpOnly and SameSite=Lax. Under HTTPS, they also use Secure and the `__Host-` prefix.
+- `auth.protect` accepts all registered providers. When an operation requires a specific authentication source, use `auth.require_provider("govbr", rotas)?`. This checks which provider started the session. Linking an identity does not elevate privileges in the current session.
+- Sessions and pending flows live in memory, with limits of 16,384 sessions and 4,096 pending flows per process. A restart ends all sessions. Before distributing traffic across replicas, configure session affinity that includes the callback or implement shared storage with atomic consumption.
+- Before deploying to production, apply rate limits at the proxy, disable logging of query strings, cookies and tokens at every layer, synchronize clocks and review access policies. Test consent denial, expiration, key rotation, session loss and sign-out with every registered client.
 
-## Referências oficiais
+## Official references
 
-- [OpenID Connect Core, validação do ID token](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
-- [RFC 9700, práticas de segurança do OAuth 2.0](https://www.rfc-editor.org/rfc/rfc9700.html)
+- [OpenID Connect Core, ID token validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
+- [RFC 9700, OAuth 2.0 security best current practice](https://www.rfc-editor.org/rfc/rfc9700.html)
 - [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect?hl=pt-BR)
-- [GitLab como provedor de identidade](https://docs.gitlab.com/integration/openid_connect_provider/)
-- [Login Único gov.br, roteiro de integração](https://acesso.gov.br/roteiro-tecnico/iniciarintegracao.html)
-- [Descoberta gov.br em homologação](https://sso.staging.acesso.gov.br/.well-known/openid-configuration) e [produção](https://sso.acesso.gov.br/.well-known/openid-configuration)
+- [GitLab as an identity provider](https://docs.gitlab.com/integration/openid_connect_provider/)
+- [Login Único gov.br integration guide](https://acesso.gov.br/roteiro-tecnico/iniciarintegracao.html)
+- [gov.br discovery in staging](https://sso.staging.acesso.gov.br/.well-known/openid-configuration) and [production](https://sso.acesso.gov.br/.well-known/openid-configuration)

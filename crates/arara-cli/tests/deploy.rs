@@ -230,3 +230,25 @@ fn platform_templates_include_helm_and_isolate_migrations() {
         assert!(!value.contains("minha_loja-runtime"));
     }
 }
+
+#[test]
+fn generated_projects_open_in_english_and_link_to_portuguese() {
+    for (db, provider, required, excluded) in [
+        ("postgres", "Postgres", "PG_ADMIN_PASSWORD", "OCI_DIR"),
+        ("oracle", "Oracle", "OCI_DIR", "PG_ADMIN_PASSWORD"),
+    ] {
+        let app = Project::new(db, false);
+        let en = app.file("README.md");
+        let pt = app.file("README.pt-BR.md");
+        assert!(en.starts_with("# loja\n\n**English**"));
+        assert!(en.contains("[Português (Brasil)](README.pt-BR.md)"));
+        assert!(pt.contains("[English](README.md)"));
+        assert!(en.contains("## Generate your first resource"));
+        assert!(pt.contains("## Primeiro recurso"));
+        for doc in [en, pt] {
+            assert!(doc.contains(provider));
+            assert!(doc.contains(required));
+            assert!(!doc.contains(excluded));
+        }
+    }
+}

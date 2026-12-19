@@ -6,7 +6,7 @@ rust-version = "1.89"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/maquineh/arara"
-description = "Controllers, rotas e injeção de dependências para Arara"
+description = "Controller, routing and dependency injection macros for Arara"
 
 [lib]
 proc-macro = true

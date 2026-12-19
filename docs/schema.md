@@ -1,10 +1,12 @@
-# Schema por locatário e paginação
+# Per-tenant schemas and pagination
 
-Use `db.schema("loja_a")?` para obter uma visão do mesmo pool com nomes de tabelas qualificados. O Arara gera SQL como `SELECT ... FROM loja_a.pedidos`. Nenhuma chamada altera o `search_path` ou o `CURRENT_SCHEMA` da conexão. Ao trocar de locatário, crie outra visão a partir de `Database`.
+**English** · [Português (Brasil)](pt-BR/schema.md) · [All guides](README.md)
 
-## Escolher o schema a partir de uma permissão
+Use `db.schema("loja_a")?` to get a view of the same pool with schema-qualified table names. Arara generates SQL such as `SELECT ... FROM loja_a.pedidos`. Calls leave the connection's `search_path` and `CURRENT_SCHEMA` unchanged. When switching tenants, create another view from `Database`.
 
-A aplicação deve autorizar o acesso ao locatário antes de consultar o banco. Mapeie a identidade autenticada para uma lista de schemas de confiança. Use nomes canônicos e distintos conforme as regras do banco. A validação sintática de `schema` impede inserir fragmentos SQL no nome, mas não concede nem verifica permissão de negócio. Nunca use um cabeçalho HTTP, subdomínio ou parâmetro de URL diretamente como nome do schema.
+## Choose a schema based on permissions
+
+The application must authorize access to the tenant before querying the database. Map the authenticated identity to a trusted list of schemas. Use distinct, canonical names according to the database's naming rules. The syntax check in `schema` prevents SQL fragments in the name. The application remains responsible for checking and granting access. Never use an HTTP header, subdomain, or URL parameter directly as a schema name.
 
 ```rust
 use arara_orm::{Database, Error, Model, Page, Result, Schema};
@@ -42,21 +44,21 @@ pub async fn aprovar(loja: &Schema, id: i64) -> Result<()> {
 }
 ```
 
-Ao usar o framework, troque `arara_orm` por `arara::orm` e inclua `crate_path = "arara::orm"` no atributo de struct. Receba o `Database` compartilhado do Arara no handler, autorize a requisição e procure a visão do schema correspondente.
+When using the framework, replace `arara_orm` with `arara::orm` and add `crate_path = "arara::orm"` to the struct attribute. In your handler, receive Arara's shared `Database`, authorize the request, and look up the corresponding schema view.
 
-## O que o escopo cobre
+## What the scope covers
 
-- O identificador tem até 63 bytes, começa por uma letra ASCII e usa apenas letras, algarismos e sublinhado. Modelos que declaram tabela com esquema fixo são rejeitados dentro de `Schema`. Confira os limites da versão do banco.
-- Operações de modelo, JOINs, lotes, preloads, cascatas e savepoints herdam o escopo. Subconsultas precisam ser construídas com o mesmo executor.
-- SQL manual em `Executor::run` é enviado sem reescrita. Use privilégios mínimos na conexão e controles de acesso do próprio banco para restrições adicionais. Quando cada locatário exige credenciais próprias, configure pools separados.
-- Faça o provisionamento e as migrations fora das requisições. O ORM não cria schemas, usuários ou permissões. Após provisionar os schemas, `db.schema("loja_a")?.plan_migration::<Pedido>().await?` consulta o catálogo e `auto_migrate::<Pedido>()` aplica o DDL aditivo no mesmo escopo. Use modelos sem prefixo. Veja o [guia de multi-tenancy](tenants.md). Para migrations versionadas escolha scripts de implantação e históricos adequados ao esquema.
+- A schema identifier can be up to 63 bytes long. It must start with an ASCII letter and contain only letters, digits, and underscores. `Schema` rejects models whose table declaration hardcodes a schema. Check your database version's limits.
+- Model operations, joins, batch writes, preloads, cascading writes, and savepoints inherit the scope. Build subqueries with the same executor.
+- `Executor::run` sends handwritten SQL unchanged. Use least-privilege credentials and the database's access controls for additional restrictions. If each tenant requires separate credentials, configure separate pools.
+- Provision schemas and run migrations outside the request path. The ORM does not create schemas, users, or permissions. Once the schemas exist, `db.schema("loja_a")?.plan_migration::<Pedido>().await?` reads the catalog and `auto_migrate::<Pedido>()` applies additive DDL in the same scope. Use models with unqualified table names. See the [multi-tenancy guide](tenants.md). For versioned migrations, choose deployment scripts and history tables appropriate for each schema.
 
-## Página de resultados
+## Paginated results
 
-`paginate(1, 25)` solicita a primeira página. `page` começa em 1 e `per_page` fica entre 1 e 1.000. O retorno `Page<M>` traz `items`, `page`, `per_page`, `total`, `total_pages`, `has_next()` e `has_previous()`. Um conjunto vazio tem zero páginas. Uma página além do final traz uma lista vazia. Não combine `paginate` com `limit`, `offset` ou bloqueio de linha.
+`paginate(1, 25)` requests the first page. The `page` parameter starts at 1, and `per_page` ranges from 1 to 1,000. The returned `Page<M>` provides `items`, `page`, `per_page`, `total`, `total_pages`, `has_next()`, and `has_previous()`. An empty result set has zero pages. A page beyond the end returns an empty list. Avoid combining `paginate` with `limit`, `offset`, or row locking.
 
-O ORM calcula o total usando os filtros da consulta, inclusive a exclusão lógica. Em seguida busca apenas a página solicitada, exceto quando a contagem já indica que ela está vazia. A ordenação recebe as chaves primárias necessárias para desempate. Alterações concorrentes entre as duas consultas podem mudar o conjunto visível. Para uma visão estável, escolha o isolamento transacional apropriado no banco.
+The ORM counts rows using the query's filters, including its soft-delete scope. It then fetches only the requested page, skipping the fetch if the count shows that the page is empty. The ORM adds primary keys to the sort order as needed to break ties. Concurrent changes between the two queries can change which rows are visible. For a stable view, select an appropriate transaction isolation level in the database.
 
-Uma junção 1:N conta cada linha resultante, incluindo as repetições do pai. Para contar pais e trazer filhos em lote, use `preload` antes de `paginate`. No PostgreSQL a página usa LIMIT e OFFSET. No Oracle usa OFFSET e FETCH NEXT.
+A one-to-many join counts every resulting row, including repeated parents. To count parents and load children in batches, use `preload` before `paginate`. PostgreSQL uses LIMIT and OFFSET. Oracle uses OFFSET and FETCH NEXT.
 
-O [teste de isolamento](../crates/arara-orm/tests/schema_page.rs) verifica dois schemas no PostgreSQL com a mesma chave e valores diferentes. O teste Oracle usa o schema do usuário de teste e precisa de um usuário com nome SQL simples e permissão de DDL.
+The [isolation test](../crates/arara-orm/tests/schema_page.rs) checks two PostgreSQL schemas with the same key and different values. The Oracle test uses the test user's schema. Grant the account DDL privileges and choose a username that is a simple SQL identifier.

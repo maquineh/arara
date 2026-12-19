@@ -12,7 +12,4 @@
 )
 ```
 
-O banco PostgreSQL local atende pelo socket Unix compartilhado, sem porta TCP.
-O script `docker/init.sql` cria a conta da aplicação no primeiro início. Se
-ativar `ARARA_TENANTS`, crie os schemas explicitamente com essa conta como
-proprietária antes de aplicar migrations.
+The local PostgreSQL service uses a shared Unix socket and exposes no TCP port. On first startup, `docker/init.sql` creates the application account. If you enable `ARARA_TENANTS`, create each schema with that account as its owner before applying migrations.

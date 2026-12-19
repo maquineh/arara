@@ -12,10 +12,4 @@
 )
 ```
 
-Configure no ambiente do Compose `ARARA_ORACLE_DSN` (serviço externo via TCPS),
-`ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, `OCI_DIR` (pasta do Instant Client
-Basic para Linux, mesma arquitetura da imagem) e `ORA_NET_DIR` (Oracle Net).
-Essas pastas são montadas somente para leitura. Os arquivos necessários devem
-ser acessíveis ao UID 10001. Use /opt/oracle/network nos caminhos internos da
-configuração, inclusive ao apontar para a wallet. O banco e o cliente Oracle
-devem ser fornecidos pelo ambiente.
+Set `ARARA_ORACLE_DSN` to the external TCPS service. Supply `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, `OCI_DIR` (the Linux Instant Client Basic directory matching the image architecture) and `ORA_NET_DIR` (Oracle Net files) to Compose. The directories mount read-only. Grant UID 10001 read access to the required files. Use `/opt/oracle/network` for paths inside the container, including the wallet path. Provision the Oracle client and server separately.

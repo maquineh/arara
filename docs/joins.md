@@ -1,10 +1,12 @@
-# JOINs e subconsultas
+# Joins and subqueries
 
-`Query::inner_join` e `Query::left_join` vinculam modelos por igualdade entre duas colunas. `filter_in_subquery` restringe uma coluna ao conjunto produzido por outro modelo. As três operações retornam um `JoinQuery` de leitura. As consultas funcionam em PostgreSQL e Oracle.
+**English** · [Português (Brasil)](pt-BR/joins.md) · [All guides](README.md)
 
-## Produtos vendidos e suas categorias
+`Query::inner_join` and `Query::left_join` join models by matching equal values in two columns. `filter_in_subquery` restricts a column to the set of values returned by another model's query. All three methods return a read-only `JoinQuery` and work with PostgreSQL and Oracle.
 
-O exemplo seleciona os produtos cujo conjunto de vendas inclui pelo menos uma venda paga. Mesmo que um produto tenha dez vendas pagas, a subconsulta IN só testa a participação do produto no conjunto. O LEFT JOIN preserva os produtos sem categoria ativa. O resultado projeta o nome do produto e o nome da categoria.
+## Products sold and their categories
+
+The example selects products with at least one paid sale. Even if a product has ten paid sales, the IN subquery only checks whether the product belongs to the set. The LEFT JOIN keeps products that have no active category. The projection returns the product name and the category name.
 
 ```rust
 use arara_orm::{Database, Model, NaiveDateTime, Result, Value};
@@ -48,35 +50,35 @@ pub async fn relatorio(db: &Database) -> Result<Vec<Vec<Value>>> {
 }
 ```
 
-Se o produto não possuir uma categoria ativa, a segunda posição da linha será `Value::Null(Kind::Text)`. Para retornar somente produtos com categoria ativa, troque `left_join` por `inner_join`. O [teste de integração](../crates/arara-orm/tests/joins.rs) mostra a variante com `tx.model` em uma transação.
+If a product has no active category, the second value in the row is `Value::Null(Kind::Text)`. To return only products with an active category, replace `left_join` with `inner_join`. The [integration test](../crates/arara-orm/tests/joins.rs) shows how to use `tx.model` in a transaction.
 
-## Como referenciar as colunas
+## Referencing columns
 
-- `t0` corresponde à tabela raiz. A primeira junção recebe `t1`, a segunda `t2`, e assim por diante. Campos sem prefixo referenciam `t0`. Use os nomes físicos definidos no modelo, inclusive quando um campo Rust tiver outro nome.
-- O primeiro argumento de uma junção pode apontar para qualquer tabela já introduzida. O segundo é o nome simples de uma coluna do novo modelo. Por exemplo, `db.model::<Categoria>().inner_join::<Produto>("id", "categoria_id").left_join::<Venda>("t1.id", "produto_id")`.
-- `filter`, `filter_op`, `filter_in`, `order_by` e `order_desc` aceitam campos qualificados. Todos os filtros explícitos entram no WHERE com AND. Um filtro de igualdade sobre uma coluna à direita do LEFT JOIN pode eliminar linhas sem correspondência. Para encontrar produtos sem categoria ativa use `.filter("t1.id", None::<i64>)`.
-- A resolução de nomes usa os metadados dos modelos. Aliases inexistentes, colunas de outro modelo, tipos incompatíveis, fragmentos SQL e campos com expressões são rejeitados. Os valores usam parâmetros separados, com numeração contínua entre consulta principal e subconsultas.
+- `t0` refers to the root table. The first joined table gets `t1`, the second gets `t2`, and so on. Unqualified fields refer to `t0`. Use the physical names defined in each model, even when a Rust field has a different name.
+- The first argument to a join can reference any table already in the query. The second is an unqualified column name on the new model. For example, `db.model::<Categoria>().inner_join::<Produto>("id", "categoria_id").left_join::<Venda>("t1.id", "produto_id")`.
+- `filter`, `filter_op`, `filter_in`, `order_by`, and `order_desc` accept qualified field names. The builder combines all explicit filters with AND in the WHERE clause. An equality filter on the right side of a LEFT JOIN can eliminate unmatched rows. To find products without an active category, use `.filter("t1.id", None::<i64>)`.
+- The ORM resolves names from model metadata. It rejects unknown aliases, columns belonging to a different model, incompatible types, SQL fragments, and expressions in field names. Values use separate parameters numbered consecutively across the main query and its subqueries.
 
-## Escopo, paginação e resultado
+## Scope, pagination, and results
 
-| Método | Resultado |
+| Method | Result |
 | --- | --- |
-| `select_sql()` e `project_sql(&campos)` | SQL e parâmetros para inspecionar antes da execução |
-| `find().await` | Modelos da raiz com `after_find`, um por linha encontrada |
-| `project(&campos).await` | Linhas de `Value` na ordem indicada, inclusive colunas de diferentes modelos |
-| `count().await` | Número de linhas após a junção e os filtros, antes de aplicar paginação |
-| [`paginate(pagina, tamanho)`](schema.md) | Uma página de modelos da raiz com o total de linhas da junção |
-| `limit(n)` e `offset(n)` | Página da junção. A ordenação ganha as chaves primárias que faltarem como critérios de desempate |
+| `select_sql()` and `project_sql(&campos)` | SQL and parameters for inspection before execution |
+| `find().await` | One root model per matching row, with `after_find` applied |
+| `project(&campos).await` | Rows of `Value` in the requested column order, including columns from different models |
+| `count().await` | Number of rows after joins and filtering, before pagination |
+| [`paginate(pagina, tamanho)`](schema.md) | A page of root models with the total number of joined rows |
+| `limit(n)` and `offset(n)` | A page of joined rows. The builder adds any missing primary keys to the sort order as tiebreakers |
 
-Uma relação 1:N pode repetir o modelo raiz. Para preencher vetores de filhos e preservar uma linha por registro da raiz, consulte [preloads aninhados](preload.md).
+A one-to-many relationship can repeat the root model. To populate child vectors while keeping one row per root record, see [nested preloading](preload.md).
 
-Com [exclusão lógica](ciclo.md), as tabelas vinculadas recebem `IS NULL` no ON. Assim, a exclusão lógica do único registro à direita do LEFT JOIN preserva a linha da esquerda. `with_deleted()` e `only_deleted()` na consulta principal mudam apenas a visibilidade da raiz. A consulta IN controla o próprio escopo.
+With [soft deletes](ciclo.md), the ORM adds `IS NULL` to the ON clause for joined tables. Soft-deleting the only match on the right of a LEFT JOIN therefore preserves the row on the left. Calling `with_deleted()` or `only_deleted()` on the main query changes only the root's visibility. The IN subquery controls its own scope.
 
-Crie a subconsulta na mesma instância de banco ou transação da raiz. Reutilize o mesmo executor de esquema em consultas com locatários. Tabelas vinculadas e subconsultas usam o mesmo esquema da origem. A subconsulta aceita filtros e escopo de exclusão lógica. Ordenação e paginação pertencem à consulta principal. `for_update`, `allow_all` e `preload` não podem ser combinados com `JoinQuery`.
+Build the subquery on the same database or transaction instance as the root query. For tenant queries, reuse the same schema executor. Joined tables and subqueries use the source schema. The subquery accepts filters and a soft-delete scope. Apply ordering and pagination to the main query. `JoinQuery` does not support `for_update`, `allow_all`, or `preload`.
 
-## Executar testes
+## Run the tests
 
-Os testes externos criam e removem as tabelas `aorm_j_grupo`, `aorm_j_item` e `aorm_j_venda`. Configure os [drivers](bancos.md) em um esquema descartável exclusivo. Escolha apenas o comando externo do banco disponível.
+The database tests create and drop `aorm_j_grupo`, `aorm_j_item`, and `aorm_j_venda`. Configure the [drivers](bancos.md) for a dedicated, disposable schema. Run only the database command that matches your environment.
 
 ```sh
 cargo test --locked -p arara-orm --all-features --test joins

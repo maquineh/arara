@@ -1,10 +1,12 @@
-# SDKs TypeScript do Arara 1.0
+# TypeScript SDKs for Arara 1.0
 
-A CLI gera um módulo independente por contrato. Cada arquivo contém o cliente, os tipos e o tratamento de erros. Para usar o código gerado, basta um ambiente com `fetch`, `URL`, `Headers` e `AbortSignal`. O exemplo usa TypeScript 5.9 e Node.js 24.
+**English** · [Português (Brasil)](pt-BR/sdk.md) · [All guides](README.md)
 
-## Da aplicação ao cliente
+The CLI generates a standalone module for each API contract. Each file includes a client, type definitions, and error handling. The generated code runs in any environment that provides `fetch`, `URL`, `Headers`, and `AbortSignal`. The examples use TypeScript 5.9 and Node.js 24.
 
-Na raiz do repositório, instale a CLI e crie uma aplicação de exemplo. Se já tiver uma aplicação gerada na versão 1.0, comece pela exportação no diretório dela.
+## Generate a client from your application
+
+From the repository root, install the CLI and create a sample application. If you already have an application generated with version 1.0, skip to the export commands and run them in the application directory.
 
 ```sh
 cargo install --path crates/arara-cli
@@ -13,7 +15,7 @@ cd loja
 arara generate crud produto nome:string preco:i64 ativo:bool
 ```
 
-A exportação usa os recursos registrados no binário. Funciona sem banco, Keycloak, Redis ou Vault. O contrato OpenAPI reflete as opções de autenticação, tenants e cotas do ambiente de exportação. A exportação GraphQL requer a feature padrão `platform`. Para servir o endpoint em execução, defina `ARARA_GRAPHQL=1`.
+The export commands use the resources registered in the application binary. You can run them without a database, Keycloak, Redis, or Vault. The OpenAPI contract reflects the authentication, tenant, and rate limit settings in the export environment. GraphQL export requires the default `platform` feature. To serve the GraphQL endpoint at runtime, set `ARARA_GRAPHQL=1`.
 
 ```sh
 cargo run -- export openapi > openapi.json
@@ -23,11 +25,11 @@ arara sdk graphql --input schema.graphql --out graphql.ts
 tsc --strict --target ES2022 --module ES2022 sdk.ts graphql.ts
 ```
 
-Os contratos também podem vir do [portal do desenvolvedor](portal.md), quando habilitado na aplicação. O gerador só lê arquivos locais. O destino deve ser um arquivo `.ts` novo e o diretório deve existir. Para atualizar um SDK já versionado, gere uma segunda cópia, revise a diferença e substitua a anterior no controle de versão.
+You can also download the contracts from the [developer portal](portal.md) if the application has it enabled. The generator reads only local files. Choose a new `.ts` file in an existing directory. To update a version-controlled SDK, generate a second copy, review the diff, and replace the previous version in source control.
 
-## CRUD, paginação e GraphQL
+## CRUD, pagination, and GraphQL
 
-O exemplo recebe o token da sessão do usuário. O cliente acrescenta o prefixo Bearer e aceita uma função assíncrona para buscar um token atualizado a cada chamada. Configure `tenant` somente em serviços com multi-tenancy. Use a URL base da API incluindo o prefixo do gateway, se houver. O cliente GraphQL acrescenta `/graphql` automaticamente.
+The example gets an access token from the user’s session. The client adds the Bearer prefix and accepts an asynchronous function that retrieves a fresh token for each call. Set `tenant` only for services with multi-tenancy enabled. Use the API’s base URL, including the gateway prefix if applicable. The GraphQL client appends `/graphql` automatically.
 
 ```ts
 import { createClient as rest, type Schemas } from "./sdk.js";
@@ -54,13 +56,13 @@ export async function testarLoja(baseUrl: string, token: () => Promise<string>) 
 }
 ```
 
-O CRUD GraphQL gerado oferece leitura. `ID` e `Long` são strings para conservar os 64 bits. No REST, os mesmos valores são números JSON. O SDK lança `RangeError` se o valor inteiro estiver fora do intervalo seguro de JavaScript. A validação de DTOs e das permissões continua a cargo do serviço.
+The generated CRUD schema provides read-only GraphQL access. It represents `ID` and `Long` as strings to preserve all 64 bits. REST represents the same values as JSON numbers. The SDK throws `RangeError` for integers outside JavaScript’s safe range. The service remains responsible for validating DTOs and checking permissions.
 
-O SDK REST também expõe `ticketProduto()` e `eventsProduto()`. A segunda chamada devolve um `Response` de SSE para consumo de `response.body`. O cliente envia os cabeçalhos na própria abertura do fluxo. Trate a reconexão no consumidor. Para cancelar uma requisição, passe um `AbortSignal` como segundo argumento, por exemplo `api.listProduto({}, signal)`.
+The REST SDK also exposes `ticketProduto()` and `eventsProduto()`. The latter returns an SSE `Response` that you can read through `response.body`. The client sends headers when opening the stream. Handle reconnection in the consumer. To cancel a request, pass an `AbortSignal` as the second argument, as in `api.listProduto({}, signal)`.
 
-## Mutações de um serviço próprio
+## Mutations for a custom service
 
-Para operações de escrita em GraphQL, gere o SDK a partir do SDL de um serviço que declare a raiz de mutações. Salve o trecho em `catalogo.graphql`.
+For GraphQL writes, generate the SDK from the SDL of a service that defines a mutation root. Save this schema as `catalogo.graphql`.
 
 ```graphql
 enum Estado { ATIVO INATIVO }
@@ -69,7 +71,7 @@ type Query { versao: String! }
 type Mutation { alterar(dados: Alteracao!): Boolean! }
 ```
 
-Execute `arara sdk graphql --input catalogo.graphql --out catalogo.ts`. Os argumentos são enviados em `variables` no POST. O gerador monta a seleção de campos a partir do SDL.
+Run `arara sdk graphql --input catalogo.graphql --out catalogo.ts`. The generator builds the field selection from the SDL. The client sends arguments in the `variables` field of the POST request.
 
 ```ts
 import { createClient } from "./catalogo.js";
@@ -80,21 +82,21 @@ export function ativar(baseUrl: string, token: string, id: string) {
 }
 ```
 
-## Contrato público e limites
+## Public API and limits
 
-| Superfície | Comportamento |
+| API or format | Behavior |
 | --- | --- |
-| `createClient(options)` | `baseUrl` obrigatória. `token`, `tenant` e `fetch` opcionais. HTTPS ou HTTP em localhost, 127.0.0.1 e [::1]. Sem cookies ou redirecionamentos automáticos. |
-| `ApiError` | Cada módulo exporta sua classe. `status` indica o código HTTP e `details` traz o erro JSON, se disponível. Um array `errors` não vazio em GraphQL gera erro mesmo com HTTP 200 e dados parciais. |
-| `Schemas` | Tipos OpenAPI indexados pelo nome original, inclusive `Schemas["Produto.Page"]`. Cada `operationId` único gera um método. |
-| OpenAPI 3.0 em JSON | GET, POST, PUT, PATCH, DELETE, parâmetros escalares de rota e consulta, cabeçalho X-Tenant-ID, corpos JSON, respostas JSON, SSE e respostas sem corpo. Referências locais a `components/schemas`. Sem YAML, composição de esquemas ou referências remotas. |
-| `Types` | Tipos GraphQL indexados pelo nome no SDL, incluindo entradas, objetos e enums. Escalares personalizados desconhecidos são `unknown`. |
-| GraphQL em SDL | Uma operação por campo de `query` ou `mutation`. Seleções completas de até 8 níveis e 64 campos, incluindo a raiz. O documento SDL aceita até 32 níveis sintáticos. Sem ciclos de saída, argumentos obrigatórios em campos aninhados, interfaces, uniões, extensões ou subscriptions. |
-| Arquivos | Entrada UTF-8 de até 2 MiB e saída de até 8 MiB. Use contratos revisados. A tipagem estática não valida integralmente a resposta em execução. |
+| `createClient(options)` | Requires `baseUrl`. You can also supply `token`, `tenant`, and `fetch`. Use HTTPS. HTTP is allowed on localhost, 127.0.0.1, and [::1]. The client omits cookies and rejects redirects. |
+| `ApiError` | Each module exports its own class. `status` holds the HTTP status code. `details` contains the JSON error body when available. A nonempty GraphQL `errors` array causes an exception even with HTTP 200 and partial data. |
+| `Schemas` | OpenAPI types indexed by their original names, including `Schemas["Produto.Page"]`. Each unique `operationId` generates a method. |
+| OpenAPI 3.0 in JSON | Supports GET, POST, PUT, PATCH, DELETE, scalar path and query parameters, the X-Tenant-ID header, JSON request and response bodies, SSE, and empty responses. Supports local references to `components/schemas`. YAML, schema composition, and remote references are unsupported. |
+| `Types` | GraphQL types indexed by their SDL names, including input types, objects, and enums. Unrecognized custom scalars map to `unknown`. |
+| GraphQL SDL | Generates one operation per `query` or `mutation` field. Full selections can have up to 8 levels and 64 fields, including the root. The SDL document allows up to 32 levels of syntactic nesting. Cyclic output types, required arguments on nested fields, interfaces, unions, extensions, and subscriptions are unsupported. |
+| Files | UTF-8 input up to 2 MiB and output up to 8 MiB. Use reviewed contracts. Static types do not provide full runtime response validation. |
 
-## Testes reproduzíveis
+## Reproduce the tests
 
-Na raiz do repositório, use a loja de exemplo compilada acima. Ajuste os caminhos dos executáveis se definir `CARGO_TARGET_DIR`.
+From the repository root, run the tests against the sample application you built earlier. Adjust the binary paths if you set `CARGO_TARGET_DIR`.
 
 ```sh
 cargo test -p arara-cli --test sdk
@@ -102,4 +104,4 @@ cargo build -p arara-cli
 python3 tests/sdk_e2e.py target/debug/arara loja/target/debug/loja
 ```
 
-O script exporta contratos reais, compila exemplos válidos e verifica erros de tipagem esperados. O JavaScript roda com um transporte simulado para conferir cabeçalhos, serialização, erros e cancelamento. Acrescente `--postgres` para testar o CRUD e as consultas GraphQL por HTTP na loja. Essa opção precisa de `initdb` e `pg_ctl` no PATH e de um usuário sem privilégios de root. O script cria e encerra um PostgreSQL temporário em loopback com senha efêmera.
+The script exports real contracts, compiles valid examples, and checks for expected type errors. It runs the JavaScript with a mock transport to verify headers, serialization, error handling, and cancellation. Add `--postgres` to exercise CRUD and GraphQL over HTTP against the sample store. This option requires `initdb` and `pg_ctl` on your PATH and a non-root user. The script starts and stops a temporary PostgreSQL instance on loopback with a temporary password.

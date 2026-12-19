@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/maquineh/arara"
-description = "Pools de conexão do ecossistema Arara, independentes de HTTP"
+description = "Standalone PostgreSQL and Oracle connection pools for Arara"
 
 [features]
 default = ["postgres"]

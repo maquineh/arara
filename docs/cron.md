@@ -1,12 +1,14 @@
-# Cron em UTC
+# Cron schedules in UTC
 
-Ative a feature `cron`. Dentro de um runtime Tokio com temporizadores, cada chamada a `add` inicia uma tarefa assíncrona. O [exemplo de relatório](../examples/cron.rs) solicita uma execução imediata, segue a agenda a cada dez segundos e encerra com Ctrl+C.
+**English** · [Português (Brasil)](pt-BR/cron.md) · [All guides](README.md)
+
+Enable the `cron` feature. Inside a Tokio runtime with timers enabled, each call to `add` starts an asynchronous task. The [report example](../examples/cron.rs) requests an immediate run, then follows a ten-second schedule until you press Ctrl+C.
 
 ```sh
 cargo run --no-default-features --features cron --example cron
 ```
 
-## Agendar uma tarefa
+## Schedule a job
 
 ```rust
 use arara::cron::{Error, JobError, Scheduler};
@@ -21,55 +23,55 @@ fn agendar(fila: tokio::sync::mpsc::Sender<()>) -> Result<Scheduler, Error> {
 }
 ```
 
-A tarefa envia um sinal pelo canal Tokio para que o consumidor gere o resumo. Se o consumidor fechar o canal, o handler retorna `JobError`.
+The job sends a signal over the Tokio channel so the consumer can generate the summary. If the consumer closes the channel, the handler returns `JobError`.
 
-O horário é **UTC** e tem precisão de um segundo. Use cinco campos na ordem minuto, hora, dia do mês, mês e dia da semana. Se incluir o sexto campo, coloque os segundos no início. O domingo aceita 0 ou 7. Uma expressão com dia do mês e dia da semana restritos dispara quando qualquer um dos dois coincide.
+Schedules use **UTC** with one-second precision. The five fields are minute, hour, day of month, month, and day of week. For a six-field expression, put seconds first. Sunday accepts either 0 or 7. If an expression restricts both day of month and day of week, the job runs when either field matches.
 
-| Expressão | Quando executa |
+| Expression | Run time |
 | --- | --- |
-| `30 8 * * 1-5` | Às 08h30 de segunda a sexta |
-| `0 0 1 * *` | À meia-noite do primeiro dia de cada mês |
-| `0,30 * * * * *` | No segundo 0 e no segundo 30 de cada minuto |
-| `*/10 * * * * *` | A cada dez segundos, alinhado ao relógio |
+| `30 8 * * 1-5` | 08:30 Monday through Friday |
+| `0 0 1 * *` | Midnight on the first day of each month |
+| `0,30 * * * * *` | At seconds 0 and 30 of every minute |
+| `*/10 * * * * *` | Every ten seconds on the clock |
 
-O nome identifica a tarefa e aceita de 1 a 128 caracteres ASCII entre letras, números, ponto, hífen e sublinhado. Um nome repetido retorna `Error::Duplicate`. A expressão aceita até 512 bytes ASCII. O registro falha se a expressão for inválida ou se não houver ocorrência futura.
+Each job has a unique name of 1–128 ASCII letters, digits, periods, hyphens, or underscores. Registering a duplicate name returns `Error::Duplicate`. The expression can contain up to 512 ASCII bytes. Registration fails if the expression is invalid or has no future occurrence.
 
-## APIs criadas com `arara new`
+## APIs created with `arara new`
 
-O comando `serve` chama os registros de `Application::schedule` na inicialização e encerra a agenda ao desligar. O projeto gerado inclui a tarefa opcional `verificar-banco`, que abre uma transação e faz rollback. Para verificar a conexão a cada cinco minutos, defina `ARARA_DB_CHECK_CRON='*/5 * * * *'` antes de iniciar a API. Sem essa variável a tarefa fica desabilitada.
+The `serve` command invokes the callbacks registered with `Application::schedule` at startup and stops the scheduler at shutdown. The generated project includes an optional `verificar-banco` job that starts a transaction and rolls it back. To check connectivity every five minutes, set `ARARA_DB_CHECK_CRON='*/5 * * * *'` before starting the API. Leaving this variable unset disables the job.
 
-Registre outras tarefas com `app.schedule(|cron| { ... })` antes de `run`. A instância compartilhada também está disponível por `Inject<Scheduler>`. Quando o Arara Admin estiver ativo, usuários com o papel de cliente `arara:admin:read` podem consultar as tarefas e o papel `arara:admin:write` permite pausá-las e retomá-las.
+Register additional jobs with `app.schedule(|cron| { ... })` before calling `run`. You can also access the shared scheduler through `Inject<Scheduler>`. When Arara Admin is active, users with the `arara:admin:read` client role can inspect jobs. The `arara:admin:write` role lets them pause and resume jobs.
 
-Para coordenar o disparo automático entre réplicas da API, defina `ARARA_CRON_REDIS_URL` e `ARARA_CRON_PREFIX`. O prefixo padrão é o título da aplicação. A configuração de Redis do cache é independente.
+To coordinate scheduled runs across API replicas, set `ARARA_CRON_REDIS_URL` and `ARARA_CRON_PREFIX`. The prefix defaults to the application title. Redis cache settings are independent of these settings.
 
-## Controle pelo processo
+## Control jobs within a process
 
-Guarde uma instância durante a vida da aplicação. Compartilhe clones com os serviços e com o Arara Admin. Cada tarefa executa um handler por vez. Tarefas diferentes podem executar em paralelo. Ao terminar o handler, o agendador calcula o próximo horário futuro e descarta os horários que passaram durante a execução.
+Keep a scheduler instance alive for the lifetime of the application. Share clones with services and Arara Admin. Each job runs one handler at a time. Different jobs can run in parallel. When a handler finishes, the scheduler calculates the next future occurrence and skips any occurrences that fell during the run.
 
-| Chamada | Efeito |
+| Call | Effect |
 | --- | --- |
-| `cron.run_now("resumo")?` | Reserva uma execução manual local. Retorna `Busy` se já estiver ocupada e `Paused` se estiver suspensa |
-| `cron.pause("resumo")?` | Suspende os próximos disparos e permite terminar o que já foi aceito |
-| `cron.resume("resumo")?` | Retoma a agenda a partir de agora |
-| `cron.snapshot()` | Lista tarefas em ordem de nome. O campo `next_run` traz o instante UTC em RFC 3339 e fica vazio durante a execução ou pausa |
-| `cron.remove("resumo")?` | Remove a tarefa ociosa. Retorna `Busy` se estiver em execução |
-| `cron.shutdown().await` | Fecha a agenda de todos os clones, cancela os handlers ativos e aguarda o fim das tarefas Tokio |
+| `cron.run_now("resumo")?` | Reserves a manual run in the local process. Returns `Busy` if the job is already running and `Paused` if suspended |
+| `cron.pause("resumo")?` | Suspends future runs and lets accepted work finish |
+| `cron.resume("resumo")?` | Resumes the schedule from the current time |
+| `cron.snapshot()` | Lists jobs by name. The `next_run` field contains a UTC timestamp in RFC 3339 format and is empty while the job is running or paused |
+| `cron.remove("resumo")?` | Removes an idle job. Returns `Busy` if the job is running |
+| `cron.shutdown().await` | Stops the scheduler for all clones, cancels active handlers, and waits for the Tokio tasks to finish |
 
-Os contadores são locais ao processo. `runs` conta tentativas concluídas e `failures` inclui retornos `Err(JobError)`, pânicos recuperáveis e falhas ao reservar em Redis. O próximo disparo usa a agenda normal. A biblioteca não guarda o erro de negócio. O hook de pânico configurado pelo processo ainda pode produzir logs.
+Counters are local to each process. `runs` counts completed attempts. `failures` includes `Err(JobError)` results, recoverable panics, and Redis reservation failures. The next run follows the regular schedule. The library discards the underlying business error. The process's panic hook may still write logs.
 
-Evite operações bloqueantes dentro do handler. O cancelamento acontece quando a tarefa devolve o controle ao Tokio. Para concluir todo o trabalho em curso, pause as tarefas e aguarde `running == false` antes de chamar `shutdown`. Implemente um prazo para essa espera na aplicação. O fechamento não desfaz gravações externas e não cancela tarefas destacadas pelo handler.
+Avoid blocking operations inside a handler. Cancellation takes effect when the task yields control to Tokio. To finish all work in progress, pause the jobs and wait for `running == false` before calling `shutdown`. Set a deadline for this wait in the application. Shutdown leaves external writes intact. Detached tasks started by handlers can keep running.
 
-## Coordenar réplicas com Redis
+## Coordinate replicas with Redis
 
-Com as features `cron,redis`, substitua `Scheduler::new()` por `Scheduler::with_redis(&url, "loja-producao")?`. Carregue a URL do gerenciador de segredos e use o mesmo Redis, namespace e agenda em todas as réplicas. O namespace aceita os caracteres do nome da tarefa e tem limite de 64 bytes. Sincronize os relógios das réplicas.
+With the `cron,redis` features, replace `Scheduler::new()` with `Scheduler::with_redis(&url, "loja-producao")?`. Load the URL from your secret manager and use the same Redis instance, namespace, and schedule on all replicas. The namespace accepts the same characters as job names and has a 64-byte limit. Synchronize the clocks on all replicas.
 
-Cada ocorrência automática disputa uma chave formada pelo namespace, nome e segundo UTC programado. A operação `SET NX EX 300` permite que só o vencedor execute o handler enquanto existir a reserva. As outras réplicas pulam a ocorrência sem incrementar os contadores. Se a reserva falhar ou ultrapassar 500 ms, o agendador registra uma falha e pula o handler. A execução manual ignora a disputa, e os comandos de controle afetam somente o processo que os recebeu.
+For each scheduled occurrence, replicas compete for a key made up of the namespace, job name, and scheduled UTC second. The `SET NX EX 300` operation allows only the winner to run the handler while the reservation exists. Other replicas skip that occurrence without incrementing their counters. If reserving the key fails or takes longer than 500 ms, the scheduler records a failure and skips the handler. Manual runs bypass coordination. Control commands affect only the process that receives them.
 
-**A reserva cobre um horário específico.** Réplicas diferentes podem executar horários sucessivos em paralelo. A perda de uma chave ou a expiração da reserva pode permitir repetições. Se o vencedor parar após reservar, aquela ocorrência pode se perder. A agenda é mantida em memória e deve ser registrada a cada inicialização. Para trabalho durável, o handler pode publicar uma mensagem nos [jobs com RabbitMQ](jobs.md). Use uma chave idempotente ao gravar o resultado do trabalho.
+**Each reservation covers a single scheduled time.** Different replicas may run successive occurrences in parallel. Losing a key or letting a reservation expire can allow duplicates. If the winner stops after reserving the key, that occurrence can be lost. The scheduler stores jobs in memory, so register them on every startup. For durable work, the handler can publish a message to [RabbitMQ jobs](jobs.md). Use an idempotency key when writing the result.
 
-## Testar
+## Tests
 
-O segundo comando usa um Redis descartável indicado por `ARARA_REDIS_TEST_URL` e cria chaves temporárias com namespace aleatório.
+The second command uses a disposable Redis instance specified by `ARARA_REDIS_TEST_URL` and creates temporary keys in a random namespace.
 
 ```sh
 cargo test --locked -p arara --no-default-features --features cron --lib cron::

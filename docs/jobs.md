@@ -1,31 +1,33 @@
-# Jobs com RabbitMQ
+# RabbitMQ jobs
 
-Habilite a feature `jobs` no Arara para publicar tarefas assíncronas e executá-las em outro processo. O [exemplo de recibos](../examples/jobs.rs) também faz parte dos projetos criados com `arara new`. O worker verifica o ID do pedido e informa que processou a tarefa. Implemente a geração do recibo no handler antes de usar esse exemplo em produção.
+**English** · [Português (Brasil)](pt-BR/jobs.md) · [All guides](README.md)
 
-## Testar com o broker
+Enable Arara's `jobs` feature to publish asynchronous jobs and run them in a separate process. Projects created with `arara new` include the [receipt example](../examples/jobs.rs). The worker checks the order ID and reports that it processed the job. Implement receipt generation in the handler before using the example in production.
 
-Defina as mesmas variáveis de ambiente no produtor e no worker.
+## Test with a broker
 
-| Variável | Valor |
+Set the same environment variables on the producer and worker.
+
+| Variable | Value |
 | --- | --- |
-| `ARARA_RABBITMQ_URL` | URL AMQP 0-9-1 com o virtual host codificado. Exemplo local com dados fictícios, `amqp://usuario:senha@127.0.0.1:5672/%2f` |
-| `ARARA_RABBITMQ_QUEUE` | Nome da fila, por exemplo `loja.recibos.v1`. O padrão da biblioteca é `arara.jobs` |
+| `ARARA_RABBITMQ_URL` | AMQP 0-9-1 URL with a percent-encoded virtual host. A local example with placeholder credentials is `amqp://usuario:senha@127.0.0.1:5672/%2f` |
+| `ARARA_RABBITMQ_QUEUE` | Queue name, such as `loja.recibos.v1`. The library defaults to `arara.jobs` |
 
-Use um virtual host de testes com permissão para declarar as filas e consumir e publicar mensagens. Em uma rede externa, use `amqps://` com TLS nativo, uma cadeia confiável e um certificado válido para o nome do servidor. Forneça as credenciais pelo gerenciador de segredos. Evite expor o corpo de mensagens e a URL em logs ou ativar rastreamento detalhado do driver para dados reais.
+Use a test virtual host with permissions to declare queues, consume messages, and publish. On an external network, use `amqps://` with native TLS, a trusted certificate chain, and a certificate valid for the server's hostname. Supply credentials through your secret manager. Keep message bodies and connection URLs out of logs and avoid detailed driver tracing with real data.
 
-No primeiro terminal, inicie o worker.
+Start the worker in the first terminal.
 
 ```sh
 cargo run --features jobs --example jobs -- work
 ```
 
-No segundo, publique a tarefa de exemplo. Confira o mesmo ID nos dois terminais.
+Publish the sample job in the second terminal. Check that both terminals display the same ID.
 
 ```sh
 cargo run --features jobs --example jobs -- publish loja_a 42
 ```
 
-Com o Compose do projeto gerado e as variáveis do README já configuradas, a alternativa é usar o perfil `jobs`.
+If you use the generated project's Compose file and have set the variables described in its README, you can also use the `jobs` profile.
 
 ```sh
 docker compose --profile jobs up -d worker
@@ -33,9 +35,9 @@ docker compose --profile jobs run --rm worker publish loja_a 42
 docker compose --profile jobs logs worker
 ```
 
-## Publicar pelo serviço
+## Publish from a service
 
-A fila é tipada. O produtor precisa de `Serialize` e o worker de `DeserializeOwned` para o corpo. Use uma fila para cada contrato de tarefa. Construa a fila uma vez na inicialização com `JobQueue::<GerarRecibo>::from_env().await?`. Registre a instância com `app.service(queue)` e extraia `Inject<JobQueue<GerarRecibo>>` no controller. Cada clone usa a mesma conexão. O exemplo abaixo pressupõe que a aplicação já autorizou o pedido no tenant correto.
+The queue is typed. The producer requires `Serialize` for the message body and the worker requires `DeserializeOwned`. Use a separate queue for each job contract. Create the queue once at startup with `JobQueue::<GerarRecibo>::from_env().await?`. Register the instance with `app.service(queue)` and extract `Inject<JobQueue<GerarRecibo>>` in the controller. All clones share a connection. This example assumes the application has already authorized the order for the correct tenant.
 
 ```rust
 use arara::{Inject, jobs::{JobError, JobQueue}};
@@ -57,34 +59,34 @@ async fn enfileirar(
 }
 ```
 
-O contrato JSON possui `id`, `tenant`, `attempt` e `payload`. O tamanho máximo do envelope é 1 MiB. O nome da fila, o ID e o tenant aceitam letras e números ASCII, ponto, hífen e sublinhado, de 1 a 128 bytes. O nome da fila principal não pode começar com `amq.` nem terminar em `.dead`. O método `publish` gera um ID aleatório. Quando precisar repetir uma publicação de resultado incerto, use `publish_with_id` com a mesma chave da operação.
+The JSON contract contains `id`, `tenant`, `attempt`, and `payload`. The envelope can be up to 1 MiB. The queue name, ID, and tenant accept 1–128 bytes consisting of ASCII letters, digits, periods, hyphens, and underscores. The main queue name must neither start with `amq.` nor end in `.dead`. The `publish` method generates a random ID. If the outcome of a publication is uncertain, retry with `publish_with_id` and the same operation key.
 
-**O tenant é contexto fornecido pelo produtor.** Derive-o da identidade autorizada na API. No consumidor, permita somente tenants conhecidos, confira a autorização da operação e resolva o schema por um mapeamento de confiança. Nunca use o campo da mensagem diretamente em SQL. Uma fila compartilhada pressupõe que os produtores têm permissão para publicar nesse conjunto de tenants. Para isolamento por broker, separe os virtual hosts, credenciais e permissões.
+**The producer supplies the tenant context.** Derive it from the authorized identity in the API. In the consumer, allow only known tenants, check authorization for the operation, and resolve the schema through a trusted mapping. Never use the message field directly in SQL. A shared queue assumes that all producers have permission to publish for that set of tenants. For broker-level isolation, use separate virtual hosts, credentials, and permissions.
 
-## Entrega, falhas e encerramento
+## Delivery, failures, and shutdown
 
-A conexão declara duas filas duráveis, a principal e a de falhas com sufixo `.dead`. As publicações são persistentes e usam `mandatory` e confirmações do broker. Uma devolução por ausência de rota gera `JobError::Unconfirmed`. A confirmação de publicação indica aceitação pelo broker. O resultado do trabalho fica a cargo da aplicação.
+The connection declares two durable queues, the main queue and a dead-letter queue with the suffix `.dead`. Publications use persistent messages, the `mandatory` flag, and publisher confirms. If the broker returns a message because it has no route, the publisher receives `JobError::Unconfirmed`. A publisher confirm indicates that the broker accepted the message. The application tracks the job outcome.
 
-Cada worker usa um canal com prefetch 1. Execute mais processos para aumentar o paralelismo. O worker classifica cada entrega antes de enviar o ACK.
+Each worker uses a channel with a prefetch count of 1. Run more processes to increase parallelism. The worker classifies each delivery before sending an ACK.
 
-| Resultado do handler | Próxima ação |
+| Handler result | Next action |
 | --- | --- |
-| `Ok(())` | Envia ACK da mensagem |
-| `Err(HandlerError::Retry)` | Aguarda 200 ms na primeira falha e 400 ms na segunda. Republica na fila principal com o mesmo ID e tenant e incrementa `attempt` |
-| Terceira falha ou `Err(HandlerError::Reject)` | Encaminha o envelope original da tentativa à fila `.dead` como `arara.failed` |
-| JSON inválido ou incompatível com o tipo | Envia os bytes originais para `.dead` como `arara.invalid` sem invocar o handler |
+| `Ok(())` | Acknowledge the message |
+| `Err(HandlerError::Retry)` | Wait 200 ms after the first failure and 400 ms after the second. Republish to the main queue with the same ID and tenant and increment `attempt` |
+| Third failure or `Err(HandlerError::Reject)` | Forward the original envelope for that attempt to `.dead` as `arara.failed` |
+| Invalid JSON or incompatible type | Send the original bytes to `.dead` as `arara.invalid` without calling the handler |
 
-O worker confirma a entrega original somente após a confirmação da republicação. Se a transferência falhar, encerra o canal e devolve um erro. Ao recuperar o broker, reinicie o worker com um supervisor. O consumo não se reconecta automaticamente. A conexão e as operações de publicação têm prazo de dez segundos. A aplicação deve estabelecer seus próprios limites para o trabalho de negócio. `work` aguarda o handler em andamento antes de atender ao sinal de encerramento. O exemplo aceita Ctrl+C e, em Unix, SIGTERM. Pare os workers antes de chamar `close`, que encerra a conexão de todos os clones.
+The worker acknowledges the original delivery only after the broker confirms republication. If the transfer fails, the worker closes the channel and returns an error. Use a supervisor to restart the worker after the broker recovers. Consumption does not reconnect automatically. Connecting and publishing each have a ten-second timeout. Set separate application deadlines for business operations. The `work` method waits for the current handler to finish before acting on a shutdown signal. The example accepts Ctrl+C and, on Unix, SIGTERM. Stop workers before calling `close`, which closes the connection for all clones.
 
-**A entrega pode se repetir.** Uma falha após o efeito de negócio e antes do ACK pode gerar nova entrega da mesma tentativa. Torne o consumo idempotente, por exemplo gravando `(tenant, id)` sob uma restrição única na mesma transação da alteração. As três tentativas limitam os retornos `Retry` do handler. Elas não limitam reentregas causadas pela perda de conexão. Para coordenar SQL e publicação, grave uma outbox na transação SQL e publique a partir dela. O módulo não implementa uma transação distribuída.
+**Deliveries can repeat.** A crash after a business operation but before the ACK can cause redelivery of the same attempt. Make consumption idempotent, for example by storing `(tenant, id)` under a unique constraint in the same transaction as the change. The three-attempt limit applies to `Retry` results from the handler. Connection loss can cause additional redeliveries. To coordinate SQL and publishing, write to an outbox in the SQL transaction and publish from there. The module does not implement distributed transactions.
 
-## Reproduzir o teste
+## Reproduce the test
 
-Em um vhost descartável, configure `ARARA_RABBITMQ_TEST_URL` e execute na raiz do framework. O teste cria e remove filas com nome aleatório, simula uma rota de falha ausente e confere a reentrega.
+Set `ARARA_RABBITMQ_TEST_URL` to a disposable virtual host and run the commands from the framework root. The test creates and removes randomly named queues, simulates a missing dead-letter route, and checks redelivery.
 
 ```sh
 cargo test --locked -p arara --no-default-features --features jobs --lib jobs::
 cargo test --locked -p arara --no-default-features --features jobs --lib rabbitmq_live -- --ignored
 ```
 
-Consulte a documentação do RabbitMQ sobre [confirmações de publicação e consumo](https://www.rabbitmq.com/docs/confirms) e [confiabilidade](https://www.rabbitmq.com/docs/reliability).
+See RabbitMQ's documentation on [publisher confirms and consumer acknowledgments](https://www.rabbitmq.com/docs/confirms) and [reliability](https://www.rabbitmq.com/docs/reliability).

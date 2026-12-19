@@ -1,10 +1,12 @@
-# CQRS e Event Sourcing
+# CQRS and event sourcing
 
-O módulo `arara::cqrs` separa as decisões de um agregado das consultas sobre um modelo de leitura. Cada fluxo pertence a um tenant e registra fatos em ordem crescente de versão. O comando `Reservar(5)` pode ser recusado por falta de estoque. O fato `Reserva { quantidade: 5 }` registra uma decisão já tomada e pode ser reaplicado para reconstruir o saldo.
+**English** · [Português (Brasil)](pt-BR/cqrs.md) · [All guides](README.md)
 
-## Testar em PostgreSQL
+The `arara::cqrs` module separates decisions made by an aggregate from queries against a read model. Each stream belongs to one tenant and records events in ascending version order. For example, the aggregate can reject the command `Reservar(5)` if there is too little stock. The event `Reserva { quantidade: 5 }` records a decision the aggregate has already made. Replaying the event restores its effect on the stock balance.
 
-Configure uma base de desenvolvimento vazia com as [variáveis de conexão](bancos.md). Na raiz do framework, use o [exemplo de estoque](../examples/cqrs.rs). O exemplo usa o tenant `loja` e o fluxo `produto-42`. Cada invocação inicia um processo independente e usa o mesmo histórico no banco.
+## Test with PostgreSQL
+
+Configure an empty development database using the [connection variables](bancos.md). From the framework root, run the [inventory example](../examples/cqrs.rs). It uses tenant `loja` and stream `produto-42`. Each invocation starts a separate process and uses the same history in the database.
 
 ```sh
 estoque() {
@@ -13,7 +15,7 @@ estoque() {
 estoque plan
 ```
 
-Revise o plano antes de aplicar as mudanças. Os dois argumentos de `entrada` e `reserva` são a versão esperada e a quantidade.
+Review the plan before applying changes. The two arguments to `entrada` and `reserva` are the expected version and the quantity, in that order.
 
 ```sh
 estoque migrate
@@ -27,46 +29,46 @@ estoque reconstruir
 estoque historico
 ```
 
-| Etapa | Resultado esperado |
+| Step | Expected result |
 | --- | --- |
-| Entrada de 12 e reserva de 5 | Versão 2, saldo de 7 |
-| Primeira consulta | `None` porque a projeção ainda não foi criada |
-| `projetar` | 12 recebidas, 5 reservadas, checkpoint na versão 2 |
-| Entrada de 4 e nova consulta | O saldo passa para 11. A consulta ainda mostra a versão 2 |
-| `reconstruir` | 16 recebidas, 5 reservadas, checkpoint na versão 3 |
-| `historico` | Os três fatos em ordem, sem executar comandos novamente |
+| Receive 12 units and reserve 5 | Version 2, with 7 units available |
+| First query | `None` because the projection does not exist yet |
+| `projetar` | 12 received, 5 reserved, checkpoint at version 2 |
+| Receive 4 more units and query again | The balance increases to 11. The query still shows version 2 |
+| `reconstruir` | 16 received, 5 reserved, checkpoint at version 3 |
+| `historico` | All three events in order, without running the commands again |
 
-Tente `estoque reserva 3 12` para verificar a recusa por saldo insuficiente. Use `estoque entrada 1 1` para provocar um conflito de versão. O fluxo permanece na versão 3 após as duas chamadas.
+Try `estoque reserva 3 12` to see the aggregate reject a reservation for insufficient stock. Use `estoque entrada 1 1` to trigger a version conflict. The stream stays at version 3 after both calls.
 
-## Ativar em um projeto gerado
+## Enable CQRS in a generated project
 
-A [CLI](cli.md) inclui `cqrs` na feature `platform`. Defina `ARARA_EVENT_STORE=1` em `plan`, `migrate` e `serve`. Revise as migrations de cada schema e execute a aplicação com o driver de [PostgreSQL ou Oracle](bancos.md) escolhido.
+The [CLI](cli.md) includes `cqrs` in the `platform` feature. Set `ARARA_EVENT_STORE=1` for `plan`, `migrate`, and `serve`. Review the migrations for each schema and run the application with your chosen [PostgreSQL or Oracle](bancos.md) driver.
 
 ```sh
 export ARARA_EVENT_STORE=1
 cargo run -- plan
-# Confira o SQL antes de aplicar.
+# Review the SQL before applying it.
 cargo run -- migrate
 cargo run -- serve
 ```
 
-A integração registra `Inject<EventStores>` para os handlers da aplicação. No modo de tenant único também registra `Inject<EventStore>` para `default`. Com [multi-tenancy](tenants.md), valide primeiro o token e o papel de operação, resolva o tenant com `Tenants::resolve` e use `stores.get(tenant.id())`. O registro seleciona uma configuração conhecida. Ele não verifica permissões por conta própria.
+The integration registers `Inject<EventStores>` for application handlers. In single-tenant mode, it also registers `Inject<EventStore>` for `default`. With [multi-tenancy](tenants.md), first validate the token and the role required for the operation. Resolve the tenant with `Tenants::resolve`, then call `stores.get(tenant.id())`. The registry selects a known configuration. Permission checks remain the application's responsibility.
 
-Para um servidor independente, habilite `cqrs,postgres` ou `cqrs,oracle` e construa `EventStore::new(db.clone(), "acme", Some("loja_a"))?` com um schema autorizado. Sem schema explícito, passe `None`. Use `plan().await?` e `migrate().await?` fora da inicialização normal. O DDL de Oracle pode confirmar a transação implicitamente.
+For a standalone server, enable `cqrs,postgres` or `cqrs,oracle` and create the store with `EventStore::new(db.clone(), "acme", Some("loja_a"))?` using an authorized schema. Pass `None` to use the default schema. Run `plan().await?` and `migrate().await?` separately from normal startup. Oracle DDL can implicitly commit the transaction.
 
-| Tabela | Conteúdo | Uso pela aplicação |
+| Table | Contents | Application access |
 | --- | --- | --- |
-| `arara_streams` | Versão mais recente de cada fluxo | Leitura, criação e atualização condicional |
-| `arara_events` | ID, tenant, fluxo, versão, horário e evento em JSON | Leitura e inserção |
-| `arara_views` | Nome da projeção, estado e versão aplicada | Leitura, criação e atualização condicional |
+| `arara_streams` | Latest version of each stream | Read, insert, and conditional update |
+| `arara_events` | ID, tenant, stream, version, timestamp, and JSON event | Read and insert |
+| `arara_views` | Projection name, state, and last applied version | Read, insert, and conditional update |
 
-Separe as permissões de implantação das permissões da aplicação. Para manter o histórico imutável também no banco, conceda apenas `SELECT` e `INSERT` sobre `arara_events` ao usuário de execução. A ativação prepara o armazenamento e a injeção. Cada aplicação define seus comandos e projeções. O CRUD gerado mantém seu próprio modelo de persistência.
+Separate deployment privileges from application privileges. To enforce immutable history in the database, grant the runtime user only `SELECT` and `INSERT` on `arara_events`. Enabling the feature sets up storage and dependency injection. Each application defines its commands and projections. Generated CRUD endpoints keep their own persistence model.
 
-## Escrever, projetar e consultar
+## Write events, update projections, and query state
 
-Implemente `Aggregate` com o estado inicial em `Default`. `decide` recebe um comando e devolve fatos ou `Error::Rejected`. `apply` transforma o estado usando um fato confirmado. Mantenha ambas as funções determinísticas. Registre nos eventos os valores calculados no momento da decisão, como preço ou taxa. A reconstrução deve aplicar os mesmos valores mesmo que a tabela de preços tenha mudado.
+Implement `Aggregate` and provide the initial state through `Default`. The `decide` method receives a command and returns events or `Error::Rejected`. The `apply` method updates state from a confirmed event. Keep both functions deterministic. Store values calculated at decision time, such as a price or rate, in the event. A rebuild must use the original values even if the price list has changed.
 
-O trecho usa os tipos do exemplo de estoque.
+This snippet uses types from the inventory example.
 
 ```rust
 let fluxo = "produto-42";
@@ -81,16 +83,16 @@ let consulta = store.query::<Resumo>(fluxo).await?.unwrap();
 assert_eq!(consulta.version, atualizado.version);
 ```
 
-- `execute` lê uma versão estável do histórico, reidrata o agregado e valida os novos fatos antes de gravá-los. `append` aceita fatos já decididos e deve ficar restrito ao código de domínio confiável.
-- A versão inicial é zero. Na primeira gravação a chave primária arbitra criações concorrentes. Nos demais comandos o banco só atualiza a versão se ela ainda coincidir com a esperada. A mudança de versão e o lote de eventos usam a mesma transação. Se ocorrer `Error::Conflict`, releia o estado e reavalie a intenção antes de repetir.
-- `read::<Fato>(fluxo, cursor, limite)` devolve os eventos posteriores ao cursor. Comece em zero e avance para a última versão lida. A ordem vale dentro do fluxo. O instante `recorded_ms` vem do relógio da aplicação e serve como informação de registro.
-- `project` processa os fatos posteriores ao checkpoint até a versão observada no início da leitura. Agende essa operação na aplicação ou em uma tarefa [Cron](cron.md). `query` consulta apenas o estado materializado. Compare a versão retornada com a da escrita para decidir se precisa aguardar a atualização.
-- `rebuild` começa do estado inicial e substitui o modelo anterior somente ao final. Uma lacuna na sequência ou um erro de projeção preserva a leitura anterior. Projeções concorrentes verificam o checkpoint ao salvar. Em `Error::ProjectionConflict`, repita a sincronização a partir do novo checkpoint.
-- Nomeie as projeções por versão, como `resumo-v1`. Para implantar uma representação incompatível, reconstrua `resumo-v2` e mude as consultas após validar a nova versão. O contrato de eventos deve continuar capaz de decodificar todos os fatos históricos.
+- `execute` reads a stable version of the history, rehydrates the aggregate, and validates new events before writing them. Reserve `append` for trusted domain code that has already decided which events to record.
+- The initial version is zero. On the first write, the primary key resolves concurrent attempts to create the stream. For subsequent commands, the database updates the version only if it still matches the expected value. The version update and the event batch share one transaction. On `Error::Conflict`, reload the state and reassess the command before retrying.
+- `read::<Fato>(fluxo, cursor, limite)` returns events after the cursor. Start at zero and advance to the last version read. Ordering applies within a stream. The `recorded_ms` timestamp comes from the application clock and serves as metadata.
+- `project` processes events after the checkpoint up to the version observed when the read began. Schedule this operation in your application or in a [Cron](cron.md) job. `query` reads only the materialized state. Compare the returned version with the write version to decide whether to wait for the projection to catch up.
+- `rebuild` starts from the initial state and replaces the previous read model only after it finishes. A gap in the sequence or a projection error leaves the previous model intact. Concurrent projections check the checkpoint when saving. On `Error::ProjectionConflict`, retry synchronization from the new checkpoint.
+- Version projection names, for example `resumo-v1`. To deploy an incompatible representation, rebuild `resumo-v2`, validate it, then switch queries to the new version. The event contract must still support decoding all historical events.
 
-## Publicar com a Outbox
+## Publish through the outbox
 
-Com as features `cqrs` e `outbox`, use `execute_with` ou `append_with` para adicionar uma mensagem à [Outbox](outbox.md) no mesmo commit. O exemplo abaixo assume o comando de entrada do exemplo, que decide um único fato. O `store` e a `queue` devem ser construídos com o mesmo banco, tenant e schema.
+With the `cqrs` and `outbox` features, use `execute_with` or `append_with` to add a message to the [outbox](outbox.md) in the same commit. This snippet uses the inventory example's receipt command, which produces a single event. Construct `store` and `queue` with the same database, tenant, and schema.
 
 ```rust
 use arara::{durable::Event, orm};
@@ -109,16 +111,16 @@ store.execute_with::<Estoque>(
 ).await?;
 ```
 
-Se a gravação na Outbox falhar, o comando e seus eventos são revertidos juntos. Para lotes, use um ID por versão, em ordem. Cada ID deriva do tenant, nome do fluxo e posição. Mantenha os destinos e prefixos do broker separados por aplicação e ambiente. Use o [barramento persistente](durable.md) fora da transação, com deduplicação no consumidor.
+If the outbox write fails, the command and its events roll back together. For batches, use one ID per version in order. Each ID derives from the tenant, stream name, and position. Keep broker destinations and prefixes separate for each application and environment. Use the [persistent event bus](durable.md) outside the transaction and deduplicate messages in the consumer.
 
-## Limites e validação
+## Limits and validation
 
-- Nomes de tenant, fluxo e projeção aceitam de 1 a 128 caracteres ASCII entre letras, números, `.`, `_` e `-`. As regras da configuração de tenants da API são mais restritas.
-- Cada escrita e página aceita de 1 a 128 eventos. Um registro JSON, incluindo o envelope `{"data":...}`, pode ter até 4.000 bytes no Oracle e 65.536 bytes no PostgreSQL. O limite também se aplica à projeção materializada.
-- O modelo de leitura é por fluxo. Não há ordenação global entre agregados. O custo de reidratação de um agregado cresce com o número de eventos, lidos em páginas. Dimensione os fluxos e o período das atualizações conforme o volume.
-- A versão esperada evita sobrescritas concorrentes. Se perder a resposta após o commit, confira o resultado antes de reenviar uma operação com uma versão mais recente.
+- Tenant, stream, and projection names accept 1–128 ASCII characters drawn from letters, digits, `.`, `_`, and `-`. The API's tenant configuration has stricter rules.
+- Each write and page accepts 1–128 events. A JSON record, including its `{"data":...}` envelope, can contain up to 4,000 bytes on Oracle or 65,536 bytes on PostgreSQL. The same limit applies to the materialized projection.
+- Each stream has its own read model. Events across aggregates have no global ordering. Rehydrating an aggregate costs more as its event count grows. The store reads events in pages. Choose stream sizes and update intervals to suit the volume.
+- The expected version protects against concurrent overwrites. If you lose the response after a commit, check the outcome before resubmitting the operation with a newer version.
 
-Os [testes](../tests/cqrs.rs) usam schemas descartáveis. O roteiro PostgreSQL exige permissão de criação de schemas. A variante Oracle exige um schema de teste dedicado, Oracle Client e permissões de DDL. Ela mantém as tabelas e os registros para inspeção.
+The [tests](../tests/cqrs.rs) use disposable schemas. The PostgreSQL test requires permission to create schemas. The Oracle test requires a dedicated test schema, Oracle Client, and DDL privileges. It leaves the tables and records in place for inspection.
 
 ```sh
 cargo test --locked -p arara --no-default-features --features cqrs --lib cqrs

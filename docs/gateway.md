@@ -1,16 +1,18 @@
 # API Gateway
 
-O gateway recebe requisições HTTP em prefixos declarados sob `/gateway/`. Cada regra escolhe um serviço do [catálogo de descoberta](discovery.md), os métodos permitidos e a autorização. A chamada usa o mesmo circuito por serviço que `Discovery::get`. O [Arara Admin](admin.md) lê os contadores por regra.
+**English** · [Português (Brasil)](pt-BR/gateway.md) · [All guides](README.md)
 
-## Testar em loopback
+The gateway handles HTTP requests at configured prefixes under `/gateway/`. Each rule selects a service from the [discovery catalog](discovery.md), specifies the allowed methods, and sets the authorization requirements. Calls share the per-service circuit breaker used by `Discovery::get`. [Arara Admin](admin.md) reads counters for each rule.
 
-Na raiz do framework, execute o [exemplo](../examples/gateway.rs). O processo cria um catálogo em uma porta local livre e abre o gateway na porta 3108.
+## Test on loopback
+
+Run the [example](../examples/gateway.rs) from the framework root. The process starts a catalog on an available local port and the gateway on port 3108.
 
 ```sh
 cargo run --locked --no-default-features --features gateway --example gateway
 ```
 
-Em outro terminal, consulte a coleção, o detalhe e o método recusado.
+In another terminal, request the collection, fetch a single item, then try a disallowed method.
 
 ```sh
 curl -i http://127.0.0.1:3108/gateway/itens
@@ -18,11 +20,11 @@ curl -i http://127.0.0.1:3108/gateway/itens/42
 curl -i -X DELETE http://127.0.0.1:3108/gateway/itens/42
 ```
 
-As duas primeiras chamadas retornam 200. O DELETE retorna 405 e informa `Allow: GET`, sem chegar ao catálogo.
+The first two calls return 200. The gateway rejects DELETE with 405 and `Allow: GET` before the request reaches the catalog.
 
-## Rotas protegidas
+## Protected routes
 
-Em uma aplicação com `platform`, configure o [Keycloak](keycloak.md) e os serviços antes de iniciar `serve`. Este exemplo separa a leitura da gravação. Aponte o catálogo para uma API confiável que aceite a audiência do token.
+In an application with the `platform` feature, configure [Keycloak](keycloak.md) and the services before running `serve`. This example separates reads from writes. Point the catalog at a trusted API that accepts the token's audience.
 
 ```sh
 export ARARA_SERVICES='estoque=https://estoque.example.org,estoque=https://estoque-b.example.org'
@@ -35,23 +37,23 @@ export ARARA_GATEWAY_ROUTES='[
 cargo run -- serve
 ```
 
-`GET /gateway/consulta/7?idioma=pt` chega ao destino como `GET /produtos/7?idioma=pt`. Para esse exemplo, envie um token com os papéis de cliente `produtos:read` e `tenant:acme` e o cabeçalho `X-Tenant-ID: acme`. O serviço de destino também deve validar o token e autorizar o acesso ao registro. A descoberta dinâmica aceita `ARARA_DISCOVERY_URL` e `ARARA_DISCOVERY_PREFIX` no lugar da lista estática ou em conjunto com ela.
+The upstream service receives `GET /gateway/consulta/7?idioma=pt` as `GET /produtos/7?idioma=pt`. For this example, send a token with the `produtos:read` and `tenant:acme` client roles and the header `X-Tenant-ID: acme`. The upstream service must also validate the token and authorize access to the record. For dynamic discovery, set `ARARA_DISCOVERY_URL` and `ARARA_DISCOVERY_PREFIX` alongside the static list or in its place.
 
-A ausência de `ARARA_GATEWAY_ROUTES` mantém o gateway desativado. A variável deve conter um array JSON de 1 a 128 regras, com até 64 KiB. A inicialização recusa campos desconhecidos, prefixos sobrepostos, métodos duplicados, ausência de descoberta e rotas protegidas sem Keycloak.
+Leaving `ARARA_GATEWAY_ROUTES` unset keeps the gateway disabled. If set, it must contain a JSON array of 1 to 128 rules, up to 64 KiB in total. Startup fails on unknown fields, overlapping prefixes, duplicate methods, missing discovery configuration, or protected routes without Keycloak.
 
-| Campo | Uso |
+| Field | Usage |
 | --- | --- |
-| `prefix` | Caminho literal sob `/gateway/`, sem barra final. A regra cobre o prefixo e os seus descendentes |
-| `service` | Nome lógico do serviço. A origem vem do registro confiável |
-| `upstream_path` | Base do caminho de destino. Se omitida, a regra cobre a raiz do serviço. Prefira uma subárvore específica |
-| `methods` | Lista obrigatória entre `GET`, `HEAD`, `POST`, `PUT`, `PATCH` e `DELETE`. Declare `HEAD` separadamente |
-| `flag` | Nome opcional de uma [feature flag](policies.md). A regra é avaliada após autenticação e autorização |
-| `role` | Papel de cliente literal do Keycloak. Obrigatório em rota protegida |
-| `public` | Use `true` apenas para expor uma rota sem autenticação. Incompatível com `role`, `tenant` e `forward_bearer` |
-| `forward_bearer` | Se `true`, envia o Bearer já verificado ao serviço. Desativado por padrão |
-| `tenant` | Se `true`, exige um único `X-Tenant-ID` válido e o papel `tenant:<id>`. Encaminha o identificador somente após a autorização |
+| `prefix` | Literal path under `/gateway/` with no trailing slash. The rule matches the prefix and all its descendants |
+| `service` | Logical service name. The trusted registry supplies the origin |
+| `upstream_path` | Base path at the destination. Defaults to the service root. Prefer a specific subtree |
+| `methods` | Required list of allowed methods chosen from `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, and `DELETE`. Declare `HEAD` separately |
+| `flag` | Optional [feature flag](policies.md) name. The gateway evaluates the flag after authentication and authorization |
+| `role` | Exact Keycloak client role. Required for protected routes |
+| `public` | Set to `true` only to expose a route without authentication. Incompatible with `role`, `tenant`, and `forward_bearer` |
+| `forward_bearer` | If `true`, forwards the verified bearer token to the service. Off by default |
+| `tenant` | If `true`, requires exactly one valid `X-Tenant-ID` and the `tenant:<id>` role. Forwards the ID only after authorization |
 
-Em um servidor próprio, habilite a feature `gateway`. O código abaixo constrói as rotas sem iniciar o CRUD.
+To use the gateway in your own server, enable the `gateway` feature. This example builds the routes without starting the CRUD API.
 
 ```rust
 use arara::{App, discovery::Discovery, gateway::Gateway, keycloak::Keycloak};
@@ -61,28 +63,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth = Keycloak::from_env()?;
     let discovery = Discovery::from_env()?;
     let gateway = Gateway::from_env(Some(auth), discovery)?
-        .ok_or("defina ARARA_GATEWAY_ROUTES")?;
+        .ok_or("set ARARA_GATEWAY_ROUTES")?;
     App::new().merge(gateway.router()).run("127.0.0.1:3000").await?;
     Ok(())
 }
 ```
 
-Use `Gateway::from_json` para fornecer as regras no programa. Reserve os prefixos para o gateway ao mesclar outras rotas. A definição de uma rota de proxy não protege os endpoints locais do próprio processo. Restrinja o acesso direto aos serviços de destino e o acesso de escrita ao registro, sobretudo se encaminhar Bearer.
+Use `Gateway::from_json` to supply rules programmatically. Reserve the gateway prefixes when merging other routes. A proxy rule leaves local endpoints in the same process unprotected unless you secure them separately. Restrict direct access to upstream services and write access to the registry, especially when forwarding bearer tokens.
 
-## Limites e tratamento das respostas
+## Limits and response handling
 
-- O gateway trata APIs HTTP com corpo limitado. Há um limite de 2 MiB por corpo em cada direção e um prazo de dez segundos para receber a entrada. A aplicação pode impor limites menores. Para gRPC, WebSocket e SSE use os servidores ou handlers próprios.
-- O caminho e a query recebidos somam até 8.192 bytes. Os segmentos do caminho aceitam letras e números ASCII, ponto, hífen, sublinhado e til. Segmentos `.` e `..`, barras duplas e escapes percentuais no caminho são recusados. Parâmetros de consulta aceitam percent-encoding. Evite transportar segredos pela URL.
-- Os caminhos de destino que começam com os segmentos `admin`, `metrics` e `gateway` são reservados. Redirecionamentos não são seguidos. O cliente HTTP interno desativa o proxy do ambiente e a repetição automática do transporte. Para habilitar novas tentativas de GET e HEAD por serviço, configure [ARARA_RESILIENCE](policies.md). Configure origens HTTPS ou HTTP em loopback.
-- O destino pode receber `Accept`, `Accept-Language`, `Content-Type`, condicionais HTTP e `Idempotency-Key`. O gateway descarta cookies, campos de encaminhamento e identidade informados pelo cliente e opções indicadas por `Connection`. Um `traceparent` pode ser gerado a partir do [contexto ativo](observability.md). Cabeçalhos de autenticação e tenant seguem apenas as opções da regra.
-- As respostas incluem `Cache-Control: no-store`. O gateway preserva o tipo de conteúdo, validadores, `Allow`, `Retry-After` e os três cabeçalhos de cota do Arara quando aplicáveis. Não repassa cookies, política CORS nem `Location`. O cliente deve obter o ID criado no corpo da resposta.
-- Respostas 4xx do destino preservam o corpo. Uma resposta 5xx conta como falha do serviço e volta com o mesmo status, sem o corpo interno. A ausência de instância, uma falha de descoberta ou um circuito aberto resulta em 503. Falha de transporte, corpo de resposta excessivo, conteúdo codificado ou redirecionamento produz 502. O prazo do circuito produz 504. Um timeout pode ocorrer depois de uma alteração no destino. Verifique a operação ou use idempotência antes de repetir uma escrita.
-- `snapshot()` expõe prefixo, serviço, proteção e totais locais de entradas, erros 5xx e recusas 401/403. Os totais incluem recusas antes da chamada e respostas do serviço. O painel não expõe origem, tokens ou nomes dos papéis.
+- The gateway handles HTTP APIs with bounded bodies. Each request and response body has a 2 MiB limit. The gateway allows ten seconds to receive the incoming request. Applications can set lower limits. Use dedicated servers or handlers for gRPC, WebSocket, and SSE.
+- The combined incoming path and query can contain up to 8,192 bytes. Path segments accept ASCII letters and digits, periods, hyphens, underscores, and tildes. The gateway rejects `.` and `..` segments, double slashes, and percent escapes in paths. Query parameters support percent encoding. Keep secrets out of URLs.
+- Upstream paths beginning with the segments `admin`, `metrics`, or `gateway` are reserved. The internal HTTP client ignores environment proxy settings, disables automatic transport retries, and never follows redirects. Configure [ARARA_RESILIENCE](policies.md) to enable per-service GET and HEAD retries. Use HTTPS origins or HTTP on loopback.
+- Upstream services can receive `Accept`, `Accept-Language`, `Content-Type`, HTTP conditional headers, and `Idempotency-Key`. The gateway strips cookies, client-supplied forwarding and identity headers, and fields listed in `Connection`. It can generate `traceparent` from the [active context](observability.md). The rule controls whether the gateway forwards authentication and tenant headers.
+- Responses include `Cache-Control: no-store`. Where applicable, the gateway preserves the content type, validators, `Allow`, `Retry-After`, and Arara's three quota headers. It strips cookies, CORS policy headers, and `Location`. Clients should read the ID of a newly created resource from the response body.
+- Upstream 4xx responses retain their bodies. A 5xx response counts as a service failure and keeps the original status while omitting the internal body. No available instance, a discovery failure, or an open circuit yields 503. A transport failure, oversized response body, encoded content, or redirect yields 502. A circuit breaker timeout yields 504. The upstream service may have applied a change before the timeout. Check the outcome or use idempotency before retrying a write.
+- `snapshot()` reports the prefix, service, protection status, and local counts of incoming requests, 5xx errors, and 401/403 rejections. Totals include rejections before the upstream call and responses from the service. The dashboard omits origins, tokens, and role names.
 
-## Validação
+## Validation
 
 ```sh
 cargo test --locked -p arara --no-default-features --features gateway --test gateway
 ```
 
-O [teste Rust](../tests/gateway.rs) abre servidores de loopback e verifica seleção de destinos, métodos, cabeçalhos, limites, circuitos e tratamento das respostas. O [teste de integração](../tests/gateway_e2e.py) usa em conjunto duas instâncias da aplicação gerada, uma com gateway, e o [realm descartável do roteiro da API](testes-api.md). Ele confere os papéis, a retenção e o repasse de Bearer, o CRUD e os contadores do painel.
+The [Rust test](../tests/gateway.rs) starts loopback servers and checks upstream selection, methods, headers, limits, circuit breakers, and response handling. The [integration test](../tests/gateway_e2e.py) uses two instances of the generated application, one with the gateway enabled, and the [disposable realm from the API testing guide](testes-api.md). It checks roles, when the gateway withholds or forwards bearer tokens, CRUD operations, and dashboard counters.

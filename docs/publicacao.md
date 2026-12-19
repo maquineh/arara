@@ -1,21 +1,25 @@
-# Distribuição da v1.0.0
+# Distributing Arara 1.0.0
 
-O [repositório](https://github.com/maquineh/arara) mantém os nomes dos pacotes para consumidores por Git. O crates.io já possui pacotes de outro projeto chamados `arara` e `arara-macros`. Para evitar colisão, a distribuição usa os nomes abaixo. A licença do código do Arara é [MIT](../LICENSE-MIT) ou [Apache-2.0](../LICENSE-APACHE), à escolha de quem usa. Os componentes distribuídos com o Swagger UI mantêm os [avisos de terceiros](../src/swagger/NOTICE).
+**English** · [Português (Brasil)](pt-BR/publicacao.md) · [All guides](README.md)
 
-| Pacote público planejado | Versão | Uso |
+Git dependencies retain the package names used in the [repository](https://github.com/maquineh/arara). Another project owns `arara` and `arara-macros` on crates.io. The distribution workspace uses the names below to avoid collisions.
+
+| Planned package | Version | Purpose |
 | --- | --- | --- |
-| `arara-web` | 1.0.0 | Framework com nome Rust `arara` |
-| `arara-web-macros` | 1.0.0 | Macros reexportadas pelo framework |
-| `arara-cli` | 1.0.0 | Executável `arara` |
-| `arara-db` | 0.4.0 | PostgreSQL e Oracle |
-| `arara-orm-derive` | 0.4.0 | Derive do modelo |
-| `arara-orm` | 0.4.1 | ORM independente |
+| `arara-web` | 1.0.0 | Web framework imported as `arara` |
+| `arara-web-macros` | 1.0.0 | Macros re-exported by the framework |
+| `arara-cli` | 1.0.0 | The `arara` executable |
+| `arara-db` | 0.4.0 | PostgreSQL and Oracle drivers |
+| `arara-orm-derive` | 0.4.0 | Model derive macro |
+| `arara-orm` | 0.4.1 | Standalone ORM |
 
-A distribuição pública exige uma credencial do mantenedor. A simulação não reserva nomes. O Operator continua sendo um binário de implantação com workspace separado.
+The framework is available under [MIT](../LICENSE-MIT) or [Apache-2.0](../LICENSE-APACHE), at your option. The bundled Swagger UI components retain their [third-party notices](../src/swagger/NOTICE). The Operator is a deployment binary in a separate workspace.
 
-## Validar sem publicar
+**Public release is pending.** A dry run does not reserve names. Until the packages are published, run `cargo install --locked --path crates/arara-cli` and `arara new loja --arara-path "$PWD"` from the checkout.
 
-Na raiz do checkout da tag, use Linux, Bash, Python 3.11 ou superior, Cargo 1.98, tar, compiladores C e C++, Make, pkg-config e bibliotecas de desenvolvimento de OpenSSL e zlib.
+## Verify the packages locally
+
+Start at the root of the release checkout on Linux. Install Bash, Python 3.11 or later, Cargo 1.98, tar, C and C++ compilers, Make, pkg-config, and development packages for OpenSSL and zlib.
 
 ```sh
 cargo test --locked --workspace --all-features
@@ -24,21 +28,23 @@ bash release/publish.sh check
 bash release/publish.sh --dry-run
 ```
 
-Os manifestos do checkout usam `publish = false` para impedir o envio com nomes conflitantes. A [preparação](../release/stage.py) cria um workspace temporário com versões exatas para as dependências internas, licenças, assets da CLI, exemplos e dados do framework. Não inclui arquivos de ambiente, credenciais, o diretório Git ou relatórios de carga. Os pacotes ficam em `target/package` ou no caminho correspondente do `CARGO_TARGET_DIR`.
+The repository manifests use `publish = false` to prevent accidental publication under conflicting names. The [staging script](../release/stage.py) prepares a temporary workspace with exact versions for internal dependencies, licenses, CLI assets, examples and framework resources. It excludes environment files, credentials, the Git directory and load reports. Find the packages under `target/package` or the equivalent directory under `CARGO_TARGET_DIR`.
 
-O [teste de consumo](../release/smoke.sh) extrai os seis arquivos `.crate`, instala a CLI, gera uma aplicação e conecta os pacotes locais via `[patch.crates-io]`. Compila os exemplos, exporta os dois contratos e gera os SDKs. O modo `--dry-run` também consulta o índice oficial e simula `cargo publish`.
+The [consumer test](../release/smoke.sh) extracts all six `.crate` archives, installs the CLI, generates an application and connects the local packages through `[patch.crates-io]`. It compiles the examples, exports both contracts and generates both SDKs. The `--dry-run` option also checks the official index and simulates `cargo publish`.
 
-## Enviar ao registro público
+## Publish to crates.io
 
-Para a primeira publicação, configure uma conta do mantenedor com e-mail verificado e um token do crates.io autorizado a criar os seis pacotes. Injete `CARGO_REGISTRY_TOKEN` via gerenciador de segredos. Mantenha a credencial fora do histórico, arquivos versionados e argumentos de linha de comando. Execute `bash release/publish.sh --publish` no checkout revisado. O script exige a credencial, repete as verificações e então envia o workspace ao crates.io. A publicação torna o conteúdo dos pacotes público mesmo com o GitHub privado. Se houver uma falha parcial, verifique as versões e os proprietários no registro antes de retomar.
+Publishing makes package contents public even if the GitHub repository is private. For the first release, use a maintainer account with a verified email address and a crates.io token authorized to create all six packages. Inject `CARGO_REGISTRY_TOKEN` through a secret manager. Keep the value out of shell history, tracked files and command-line arguments.
 
-O [fluxo manual](../.github/workflows/arara-release.yml) permite escolher `simular`, `oracle19c` ou `publicar`. As duas últimas operações exigem selecionar a tag `v1.0.0`. Para publicar, use o ambiente protegido `crates-io` com o secret `CARGO_REGISTRY_TOKEN`. O roteiro [Oracle 19c](oracle19c.md) é independente. Nenhum push ou criação de tag dispara o envio.
+Run `bash release/publish.sh --publish` from the reviewed checkout. The script requires the credential, reruns verification and uploads the workspace. If only some packages reach the registry, check versions and ownership before retrying.
 
-Depois de confirmar os pacotes e a propriedade no índice, instale a CLI com `cargo install arara-cli --locked --version 1.0.0`. Para aplicações novas, use `arara new loja --registry`. A dependência fica assim no projeto consumidor.
+The [manual workflow](../.github/workflows/arara-release.yml) offers `simular` (dry run), `oracle19c` (database validation) and `publicar` (publish). Select tag `v1.0.0` for the last two operations. Publishing uses the protected `crates-io` environment and the `CARGO_REGISTRY_TOKEN` secret. The [Oracle 19c checks](oracle19c.md) run independently. Pushing a commit or tag does not trigger publication.
+
+## Use the registry packages after publication
+
+After verifying package names and ownership in the index, install the CLI with `cargo install arara-cli --locked --version 1.0.0`. For a new project, use `arara new loja --registry`. The generated application declares the dependency as follows.
 
 ```toml
 [dependencies]
 arara = { package = "arara-web", version = "1.0.0", default-features = false, features = ["platform", "postgres"] }
 ```
-
-Enquanto a publicação estiver pendente, use `cargo install --locked --path crates/arara-cli` e `arara new loja --arara-path "$PWD"` a partir do checkout.

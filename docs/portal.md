@@ -1,59 +1,61 @@
-# Portal do desenvolvedor
+# Developer portal
 
-Acesse `/portal` para consultar a API da aplicação em execução. A página usa os contratos publicados pelo próprio serviço. A busca, os exemplos e a navegação funcionam sem CDN ou acesso externo à internet. O servidor local continua necessário para carregar os arquivos e os contratos.
+**English** · [Português (Brasil)](pt-BR/portal.md) · [All guides](README.md)
 
-![Início rápido com o contrato da API de produtos, SDKs e exemplo de requisição](portal.png)
+Open `/portal` to explore the running application’s API. The page uses the contracts published by the service itself. Search, examples, and navigation work without a CDN or external internet access. The local server must be running to serve the files and contracts.
 
-[Ver o portal em uma tela de 390 pixels](portal-mobile.png)
+![Quick start with the product API contract, SDKs, and a sample request](portal.png)
 
-## Teste local sem banco
+[View the portal on a 390-pixel-wide screen](portal-mobile.png)
 
-Na raiz do repositório, execute o [catálogo em memória](../examples/portal.rs).
+## Test locally without a database
+
+From the repository root, run the [in-memory catalog](../examples/portal.rs).
 
 ```sh
 cargo run --no-default-features --features portal --example portal
 ```
 
-Abra [o portal em loopback](http://127.0.0.1:3110/portal). A primeira consulta a `/produtos` retorna uma página vazia. Selecione `POST /produtos`, revise o corpo de exemplo e execute o cURL em outro terminal. Repita a consulta para conferir o produto criado. O catálogo aceita até mil produtos, não exige credenciais e perde os registros quando o processo termina.
+Open the [local portal](http://127.0.0.1:3110/portal). The first request to `/produtos` returns an empty page. Select `POST /produtos`, review the sample body, and run the cURL command in a second terminal. Repeat the first request to see the new product. The catalog holds up to 1,000 products, requires no credentials, and discards all records when the process exits.
 
-Para incluir GraphQL como nas capturas, execute `cargo run --features platform --example portal`. O exemplo serve o SDL e resolve consultas usando o mesmo catálogo. Para mudar a porta, defina `ARARA_PORTAL_DEMO_PORT`.
+To include GraphQL as shown in the screenshots, run `cargo run --features platform --example portal`. The example serves the SDL and resolves queries against the same catalog. Set `ARARA_PORTAL_DEMO_PORT` to change the port.
 
-## Aplicação gerada
+## Generated applications
 
-Em uma [aplicação gerada pela CLI](cli.md), mantenha a feature `platform` e as configurações do banco e de autenticação. Depois das migrations, habilite o portal ao iniciar o servidor.
+In a [CLI-generated application](cli.md), keep the `platform` feature enabled and retain your database and authentication settings. After applying migrations, enable the portal at server startup.
 
 ```sh
 ARARA_PORTAL=1 cargo run -- serve
 ```
 
-Com `ARARA_GRAPHQL=1` no mesmo processo, o guia GraphQL mostra o SDL, o comando de geração e a consulta de versão do esquema CRUD. As duas opções são independentes e ficam desativadas por padrão.
+If you also set `ARARA_GRAPHQL=1` in the same process, the GraphQL guide shows the SDL, the SDK generation command, and a version query for the CRUD schema. The two options are independent and disabled by default.
 
-| Caminho | Conteúdo |
+| Path | Contents |
 | --- | --- |
-| `/portal` | Início rápido, referências e busca local com Ctrl+K ou ⌘K |
-| `/portal/openapi.json` | Contrato OpenAPI para o gerador de SDKs |
-| `/portal/schema.graphql` | SDL quando o portal recebe um esquema GraphQL |
-| `/docs` | Swagger UI registrado pelo CRUD ou por `openapi::router` |
-| `/openapi.json` | Contrato usado pelo Swagger UI |
+| `/portal` | Quick start, reference pages, and local search with Ctrl+K or ⌘K |
+| `/portal/openapi.json` | OpenAPI contract for the SDK generator |
+| `/portal/schema.graphql` | SDL when the portal receives a GraphQL schema |
+| `/docs` | Swagger UI registered by CRUD or `openapi::router` |
+| `/openapi.json` | Contract used by Swagger UI |
 
-O portal é público quando habilitado. Quem alcança os contratos pode consultar rotas, campos e nomes de papéis. Se a documentação for interna, restrinja o acesso a `/portal`, `/portal/*`, `/docs`, `/docs/*` e `/openapi.json` na entrada do serviço. Não inclua segredos nos títulos, descrições ou exemplos dos contratos.
+The portal is public when enabled. Anyone who can reach the contracts can see routes, fields, and role names. For internal documentation, restrict access to `/portal`, `/portal/*`, `/docs`, `/docs/*`, and `/openapi.json` at the service ingress. Keep secrets out of contract titles, descriptions, and examples.
 
-## Da referência ao cliente
+## From API reference to client
 
-1. Busque uma operação por caminho, método, nome ou papel. Os links de cada modelo abrem a lista de campos obrigatórios, os tipos, os limites e o esquema JSON.
-2. Confira **Autenticação**. Nos exemplos de rotas protegidas, `$TOKEN` representa o access token do [Keycloak](keycloak.md) e `$TENANT` identifica um [tenant autorizado](tenants.md). O portal não pede essas credenciais, não executa o código copiado e não consulta registros da API.
-3. Baixe o arquivo pelo menu **Contratos**. Com a CLI instalada, gere o cliente correspondente em um arquivo novo.
+1. Search for an operation by path, method, name, or role. Each model link opens a list of required fields, types, constraints, and the JSON schema.
+2. Review **Authentication** (**Autenticação**). In protected route examples, `$TOKEN` represents the [Keycloak](keycloak.md) access token and `$TENANT` identifies an [authorized tenant](tenants.md). The portal never asks for these credentials, runs the copied code, or queries API records.
+3. Download the file from the **Contracts** (**Contratos**) menu. With the CLI installed, generate the corresponding client in a new file.
 
 ```sh
 arara sdk openapi --input openapi.json --out sdk.ts
 arara sdk graphql --input schema.graphql --out graphql.ts
 ```
 
-Os exemplos TypeScript usam o cliente compilado em `sdk.js` ou `graphql.js`. A aplicação cliente fornece `token` e `tenant` quando exigidos. Consulte o [guia dos SDKs](sdk.md) para compilar e exportar contratos sem iniciar o servidor. Antes de executar uma chamada de escrita, confira a URL, o ID e os valores ilustrativos do corpo.
+The TypeScript examples use the client compiled to `sdk.js` or `graphql.js`. The client application supplies `token` and `tenant` when required. See the [SDK guide](sdk.md) to compile the client and export contracts without starting a server. Before making a write request, verify the URL, ID, and example values in the body.
 
-## Integração com um serviço próprio
+## Integrate with a custom service
 
-A feature `portal` inclui `swagger`. Monte os dois roteadores na raiz e use a mesma lista `resources` e a mesma configuração de autenticação do serviço. O argumento `protected` documenta as permissões. A aplicação continua responsável por aplicá-las às rotas de dados.
+The `portal` feature includes `swagger`. Mount both routers at the root and use the same `resources` list and authentication settings as the service. The `protected` argument documents the required permissions. Your application must enforce them on the data routes.
 
 ```rust
 use arara::{App, openapi, portal};
@@ -66,9 +68,9 @@ fn documentar(app: App, resources: &[openapi::Resource], protected: bool) -> App
 }
 ```
 
-Passe `Some(sdl)` no lugar de `None` para publicar o esquema. No CRUD, `arara::graphql::crud_sdl(resources)?` produz o mesmo SDL do servidor de leitura com as features `graphql` e `crud`. O portal usa o formato OpenAPI 3.0 do Arara, referências locais e corpos JSON. A URL dos exemplos usa a origem atual do navegador.
+Pass `Some(sdl)` in place of `None` to publish the schema. For CRUD applications with the `graphql` and `crud` features, `arara::graphql::crud_sdl(resources)?` produces the same SDL as the read-only server. The portal supports Arara’s OpenAPI 3.0 format, local references, and JSON bodies. Sample URLs use the browser’s current origin.
 
-## Testes
+## Tests
 
 ```sh
 cargo test --no-default-features --features portal --test portal
@@ -76,4 +78,4 @@ cargo build --features platform --example portal
 python tests/portal_browser.py
 ```
 
-O teste de navegador requer Playwright para Python e Chromium. Use `CHROMIUM_BIN` para indicar um executável já instalado e `ARARA_PORTAL_SCREENSHOTS` para salvar capturas em um diretório existente. O teste inicia um catálogo temporário em loopback, verifica a cópia dos exemplos, busca, navegação, download, CRUD e consulta GraphQL quando disponível. As larguras cobertas são 320, 390, 860 e 1420 pixels.
+The browser test requires Playwright for Python and Chromium. Use `CHROMIUM_BIN` to point to an installed executable and `ARARA_PORTAL_SCREENSHOTS` to save screenshots in an existing directory. The test starts a temporary catalog on loopback and checks copying examples, search, navigation, downloads, CRUD operations, and GraphQL queries when available. It covers viewport widths of 320, 390, 860, and 1420 pixels.

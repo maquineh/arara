@@ -1,12 +1,14 @@
 # Arara Admin
 
-O Arara Admin é um painel servido pela aplicação Rust. Mostra as réplicas da aplicação, os contadores desta instância, o catálogo de serviços, os circuitos, as tarefas Cron e o estado do barramento Redis. A interface é responsiva e usa HTML, CSS, JavaScript e SVG locais. Não exige Node.js, Grafana ou serviços de fontes.
+**English** · [Português (Brasil)](pt-BR/admin.md) · [All guides](README.md)
 
-![Visão geral com dados de uma execução do catálogo local](admin.png)
+Arara Admin is a dashboard served by the Rust application. It displays application replicas, counters for the current instance, the service catalog, circuit breakers, Cron jobs, and Redis event bus status. The responsive UI uses local HTML, CSS, JavaScript, and SVG assets. It runs without Node.js, Grafana, or external font services.
 
-## Testar o catálogo em loopback
+![Overview showing data from a local catalog run](admin.png)
 
-Na raiz do framework, use uma chave temporária para o [exemplo](../examples/admin.rs). Exiba a chave somente no seu terminal local.
+## Test the catalog on loopback
+
+From the framework root, generate a temporary key for the [example](../examples/admin.rs). Display the key only in your local terminal.
 
 ```sh
 export ARARA_ADMIN_TOKEN="$(openssl rand -hex 32)"
@@ -14,7 +16,7 @@ printf '%s\n' "$ARARA_ADMIN_TOKEN"
 cargo run --locked --no-default-features --features admin --example admin
 ```
 
-Abra [o painel local](http://127.0.0.1:3107/admin) e cole o valor sem o prefixo `Bearer`. Em outro terminal, faça algumas requisições.
+Open the [local dashboard](http://127.0.0.1:3107/admin) and paste the value without the `Bearer` prefix. Send a few requests from another terminal.
 
 ```sh
 curl -i http://127.0.0.1:3107/api/produtos \
@@ -24,13 +26,13 @@ curl http://127.0.0.1:3107/api/produtos/1
 curl http://127.0.0.1:3107/api/produtos
 ```
 
-O catálogo de exemplo está limitado a 1.000 registros em memória, sem autenticação nas rotas de produtos. O painel exige a chave. A cada dez segundos, a tarefa `verificar-catalogo` consulta `/health` usando descoberta e circuito. Em **Agendamentos**, pause a tarefa, observe a contagem e retome. Depois de sair, encerre o exemplo com Ctrl+C e use `unset ARARA_ADMIN_TOKEN`.
+The example catalog holds up to 1,000 records in memory. Its product routes allow unauthenticated access. The dashboard requires the key. Every 10 seconds, the `verificar-catalogo` job checks `/health` using service discovery and a circuit breaker. Under **Agendamentos** (Schedules), pause the job, watch the count, and resume it. After signing out, stop the example with Ctrl+C and run `unset ARARA_ADMIN_TOKEN`.
 
-Para incluir o barramento na demonstração, exporte `ARARA_EVENT_BUS_URL` e `ARARA_EVENT_BUS_PREFIX` antes de iniciar. Cada criação de produto também publica o ID. Uma segunda tarefa anuncia o estado a cada 15 segundos. A captura acima inclui os exemplos `macros` e `realtime` em outras portas, declarados junto do catálogo em `ARARA_SERVICES`. O gráfico mostra requisições reais de teste.
+To include the event bus in the demo, export `ARARA_EVENT_BUS_URL` and `ARARA_EVENT_BUS_PREFIX` before startup. Creating a product also publishes its ID. A second job publishes a status update every 15 seconds. The screenshot above includes the `macros` and `realtime` examples running on other ports, listed alongside the catalog in `ARARA_SERVICES`. The chart shows actual test traffic.
 
-## Ativar em uma API gerada
+## Enable Admin in a generated API
 
-Configure o [cliente Keycloak](keycloak.md) da aplicação e a audiência do token. Use papéis de **cliente** do `ARARA_KEYCLOAK_CLIENT_ID`. Papéis de realm e permissões dos recursos CRUD não concedem acesso ao painel. Em uma API criada com `arara new` e com as migrations aplicadas, inicie o servidor com os comandos abaixo.
+Configure the application's [Keycloak client](keycloak.md) and token audience. Use **client roles** for `ARARA_KEYCLOAK_CLIENT_ID`. Realm roles and CRUD resource permissions do not grant dashboard access. After creating an API with `arara new` and applying migrations, start the server with the following commands.
 
 ```sh
 export ARARA_ADMIN=1
@@ -38,25 +40,25 @@ export ARARA_DB_CHECK_CRON='*/5 * * * *'
 cargo run -- serve
 ```
 
-Acesse [o painel da API](http://127.0.0.1:3000/admin) com um access token emitido para ela. A tarefa opcional abre e desfaz uma transação vazia a cada cinco minutos em UTC. Seu aplicativo pode registrar outras tarefas com `Application::schedule`. Os comandos `plan` e `migrate` não iniciam o agendador.
+Open the [API dashboard](http://127.0.0.1:3000/admin) with an access token issued for the API. The optional job opens and rolls back an empty transaction every five minutes on a UTC schedule. Your application can register additional jobs with `Application::schedule`. The `plan` and `migrate` commands leave the scheduler stopped.
 
-| Permissão | Operação |
+| Permission | Allowed operation |
 | --- | --- |
-| Sem token | Carregar o HTML vazio e os arquivos estáticos |
-| `arara:admin:read` | Consultar `GET /admin/api/overview` |
-| `arara:admin:write` | Consultar a visão geral e chamar `POST /admin/api/cron/{name}/pause` ou `POST /admin/api/cron/{name}/resume` |
+| No token | Load the empty HTML shell and static assets |
+| `arara:admin:read` | Read `GET /admin/api/overview` |
+| `arara:admin:write` | Read the overview and call `POST /admin/api/cron/{name}/pause` or `POST /admin/api/cron/{name}/resume` |
 
-O painel fica desligado por padrão. A combinação `ARARA_ADMIN=1` com `ARARA_DEV_NO_AUTH=1` impede a inicialização. A API gerada não aceita `ARARA_ADMIN_TOKEN`. A alternativa `Admin::with_token` é explícita para aplicações próprias e concede acesso de escrita. Use credenciais distintas para painel e [Prometheus](observability.md). Restrinja o acesso administrativo por rede e use HTTPS fora do desenvolvimento em loopback.
+The dashboard is disabled by default. Setting both `ARARA_ADMIN=1` and `ARARA_DEV_NO_AUTH=1` prevents startup. The generated API does not accept `ARARA_ADMIN_TOKEN`. Custom applications can explicitly use `Admin::with_token`, which grants write access. Use separate credentials for the dashboard and [Prometheus](observability.md). Restrict administrative access at the network level and use HTTPS outside loopback development.
 
-O navegador guarda o token na memória da página e o envia no cabeçalho de autorização. A saída limpa a sessão local. Um token inválido ou expirado recebe 401. A falta de permissão recebe 403. O painel consulta o servidor a cada cinco segundos enquanto a aba está visível. O botão de pausa no topo interrompe somente a atualização dos dados.
+The browser keeps the token in page memory and sends it in the authorization header. Signing out clears the local session. Invalid or expired tokens return 401. Insufficient permissions return 403. The dashboard polls the server every five seconds while the tab is visible. The pause button at the top stops only data refreshes.
 
-## Instâncias da aplicação
+## Application instances
 
-![Catálogo com quatro instâncias locais](instancias.png)
+![Catalog with four local instances](instancias.png)
 
-A [visualização em celular](instancias-mobile.png) usa os mesmos filtros.
+The [mobile view](instancias-mobile.png) offers the same filters.
 
-A aba `/admin#instancias` compara as réplicas que publicam no mesmo Redis com o mesmo nome de aplicação e prefixo. Defina um prefixo diferente para cada ambiente. Ative as opções abaixo em cada réplica da API com o Keycloak já configurado. Troque `loja-01` por um nome operacional único ou omita a variável para gerar um identificador aleatório.
+The `/admin#instancias` tab compares replicas publishing to the same Redis instance with the same application name and prefix. Use a separate prefix for each environment. Enable the following settings on each API replica after configuring Keycloak. Replace `loja-01` with a unique operational name or omit the variable to generate a random ID.
 
 ```sh
 export ARARA_ADMIN=1
@@ -67,56 +69,56 @@ export ARARA_INSTANCE_ID=loja-01
 cargo run -- serve
 ```
 
-O campo `cluster` de `GET /admin/api/overview` contém os totais, o identificador local e `instances` com as amostras. Os papéis de leitura e escrita já autorizam essa consulta. A aba oferece busca por identificador e filtros por estado ou pela instância que respondeu à última consulta. Os filtros afetam apenas a tabela. As demais abas continuam identificando a réplica que atendeu a requisição no cabeçalho. A aba de instâncias é somente de consulta. Os comandos de Cron continuam locais. Em um balanceador, direcione as operações à réplica pretendida.
+The `cluster` field in `GET /admin/api/overview` contains totals, the local ID, and an `instances` collection with the samples. Both read and write roles allow this query. The tab supports searching by ID and filtering by status or by the instance that answered the most recent request. Filters affect only the table. Other tabs still identify the responding replica in their headers. The instances tab is read-only. Cron commands remain local. When using a load balancer, direct operations to the intended replica.
 
-### Como interpretar os indicadores
+### Reading the indicators
 
-- Cada processo publica uma amostra ao iniciar e renova o sinal a cada cinco segundos enquanto o painel está montado. A idade é calculada pelo relógio do Redis. A presença indica que o publicador está respondendo. Para testar a prontidão da API, consulte `/health/ready`.
-- Aos 15 segundos sem sinal, a instância fica com o estado `stale` e sai dos totais. Aos 30 segundos sai da lista. Cada processo ganha um identificador interno aleatório para evitar que uma réplica sobrescreva outra com o mesmo nome. Durante uma reinicialização, podem aparecer dois processos com o mesmo rótulo até a amostra antiga expirar.
-- O total de requisições soma os contadores acumulados desde a inicialização de cada réplica ativa. A latência é a média ponderada pelo número de respostas e a taxa de erros divide a soma das respostas 5xx pelo total de requisições. Reiniciar instâncias ou alterar o número de réplicas pode reduzir esses totais.
-- O gráfico de tráfego soma os segundos completos disponíveis até a amostra mais antiga, alinhados pela idade das amostras. Os relógios de coleta podem divergir em frações de segundo. A distribuição compara o total acumulado entre as réplicas ativas. A partir de seis réplicas, agrupa as de menor volume em **Outras**.
+- Each process publishes a sample at startup and refreshes its heartbeat every five seconds while the dashboard is mounted. Sample age uses the Redis clock. A heartbeat shows that the publisher is responding. Check `/health/ready` for API readiness.
+- After 15 seconds without a heartbeat, the instance becomes `stale` and drops out of the totals. After 30 seconds, it disappears from the list. Each process gets a random internal ID so replicas with the same name cannot overwrite one another. During a restart, two processes may share a label until the old sample expires.
+- The request total sums cumulative counters since startup for each active replica. Latency is a response-count-weighted mean. The error rate divides total 5xx responses by total requests. Restarts and changes in replica count can reduce these totals.
+- The traffic chart sums the available complete seconds up to the oldest sample, aligning them by sample age. Collection clocks may differ by fractions of a second. The distribution compares cumulative totals across active replicas. With six or more replicas, the chart groups those with the lowest volume under **Outras** (Others).
 
-Cada grupo aceita até 256 processos no período de retenção. As chaves `PREFIXO:admin:v1:{hash-da-aplicação}:members` e `PREFIXO:admin:v1:{hash-da-aplicação}:samples` usam um conjunto ordenado e um hash com expiração. A conta do Redis precisa executar `EVAL` e os comandos indicados nos [scripts de presença](../src/admin/cluster.rs). Restrinja o acesso às chaves da aplicação e use `rediss://` fora do ambiente local. O prefixo padrão é `arara`. Um identificador explícito deve ter entre 1 e 128 caracteres ASCII entre letras, números, ponto, hífen e sublinhado. Use nomes que possam ser vistos por todos os operadores.
+Each group supports up to 256 processes within the retention period. The keys `PREFIXO:admin:v1:{hash-da-aplicação}:members` and `PREFIXO:admin:v1:{hash-da-aplicação}:samples` use a sorted set and a hash with expiration. The Redis account needs permission to run `EVAL` and the commands in the [presence scripts](../src/admin/cluster.rs). Restrict access to application keys and use `rediss://` outside the local environment. The default prefix is `arara`. An explicit ID must contain 1 to 128 ASCII letters, digits, periods, hyphens, or underscores. Choose names suitable for all operators to see.
 
-O Redis recebe o identificador da réplica, a versão do framework, o tempo em execução e as métricas HTTP agregadas. Tokens, parâmetros, rotas, nomes de tarefas e eventos de negócio ficam fora dessas amostras. Se o Redis falhar, `cluster.unavailable` indica a indisponibilidade na resposta e o painel preserva a visão local. O publicador tenta novamente no próximo ciclo. Para uma aplicação própria, use `Admin::cluster_from_env()?` ou `Admin::cluster(url, prefix, Some(id))?` no runtime Tokio, antes de `router()`.
+Redis receives the replica ID, framework version, uptime, and aggregate HTTP metrics. Samples exclude tokens, parameters, routes, job names, and business events. If Redis fails, the response sets `cluster.unavailable` and the dashboard keeps the local view available. The publisher retries on the next cycle. In a custom application, call `Admin::cluster_from_env()?` or `Admin::cluster(url, prefix, Some(id))?` in the Tokio runtime before `router()`.
 
-### Demonstração com duas instâncias
+### Two-instance demo
 
-Compile o catálogo na raiz do projeto. Com Redis local, configure a chave temporária do exemplo de loopback e as variáveis `ARARA_ADMIN_CLUSTER`, `ARARA_REDIS_URL` e `ARARA_ADMIN_CLUSTER_PREFIX` acima nos dois terminais. Use um prefixo de teste. Inicie um comando em cada terminal.
+Build the catalog from the project root. With Redis running locally, configure both terminals with the temporary key from the loopback example and the `ARARA_ADMIN_CLUSTER`, `ARARA_REDIS_URL`, and `ARARA_ADMIN_CLUSTER_PREFIX` variables above. Use a test prefix. Run one command in each terminal.
 
 ```sh
 ARARA_INSTANCE_ID=catalogo-01 ARARA_ADMIN_DEMO_PORT=3107 cargo run --locked --no-default-features --features admin --example admin
 ARARA_INSTANCE_ID=catalogo-02 ARARA_ADMIN_DEMO_PORT=3117 cargo run --locked --no-default-features --features admin --example admin
 ```
 
-Consulte `/api/produtos` nas duas portas e abra [Instâncias](http://127.0.0.1:3107/admin#instancias). Encerre o segundo processo para acompanhar o atraso e a expiração. O catálogo tem dados locais por processo. Para repetir o [teste automatizado](../tests/admin_cluster.rs) com um Redis descartável, execute o comando abaixo.
+Query `/api/produtos` on both ports and open [Instâncias (Instances)](http://127.0.0.1:3107/admin#instancias). Stop the second process to watch its sample age and expire. Each process keeps its own catalog data. Run the following command to repeat the [automated test](../tests/admin_cluster.rs) with a disposable Redis instance.
 
 ```sh
 ARARA_REDIS_TEST_URL=redis://127.0.0.1:6379/0 cargo test --locked --no-default-features --features admin --test admin_cluster -- --include-ignored
 ```
 
-## Operações da v0.8
+## Operations in v0.8
 
-Na API gerada, entre em `/admin#operacoes`. O endpoint `GET /admin/api/overview` fornece o objeto `integrations` e o sinalizador `replay`. Sistemas sem configuração aparecem como desativados. Se a consulta ao banco ou ao diário falhar, o painel indica indisponibilidade.
+In the generated API, open `/admin#operacoes`. The `GET /admin/api/overview` endpoint provides the `integrations` object and the `replay` flag. Unconfigured systems appear as disabled. If a database or journal query fails, the dashboard marks the system as unavailable.
 
-![Operações da API loja após o reenvio de um evento de teste](operacoes.png)
+![Operations for the loja API after replaying a test event](operacoes.png)
 
-- **API Gateway e gRPC** mostram rotas, serviços, chamadas e erros da instância atual. O gateway discrimina recusas de acesso.
-- **Eventos persistentes** mostra os contadores locais do [cliente Kafka ou RabbitMQ](durable.md). As confirmações reiniciam com o processo. O total de publicações da Outbox vem do banco e pode ser maior.
-- **Outbox transacional** agrega os schemas de todos os tenants configurados. Uma consulta que ultrapassa três segundos pode indicar indisponibilidade mesmo com o publicador ativo.
-- **Sagas recentes** permite filtrar as 20 últimas atualizações por estado. Exibe nome do fluxo, etapas e horário. Os dados de entrada e resultados ficam fora do painel. Para retomar um fluxo, use o [orquestrador](saga.md) na aplicação.
+- **API Gateway and gRPC** show routes, services, calls, and errors for the current instance. The gateway breaks out access denials.
+- **Eventos persistentes** (Persistent events) shows local [Kafka or RabbitMQ client](durable.md) counters. Acknowledgments reset when the process restarts. The Outbox publication total comes from the database and may be higher.
+- **Outbox transacional** (Transactional Outbox) aggregates schemas across all configured tenants. A query taking longer than three seconds may indicate unavailability even when the publisher is active.
+- **Sagas recentes** (Recent sagas) lets you filter the last 20 updates by status. It shows workflow names, steps, and timestamps. The dashboard omits inputs and results. To resume a workflow, use the [orchestrator](saga.md) in the application.
 
-### Reenviar falhas definitivas
+### Retry permanent failures
 
-Investigue e corrija o motivo da falha antes de usar a ação. Ela exige **os dois papéis de cliente** `arara:admin:write` e `arara:outbox:retry`. A chave da demonstração local não permite reenvios. Depois da confirmação, o navegador faz `POST /admin/api/outbox/retry` com `X-Arara-Confirm: retry-dead` e o token de acesso.
+Investigate and fix the cause of the failure before retrying. This action requires **both client roles** `arara:admin:write` and `arara:outbox:retry`. The local demo key cannot authorize retries. After confirmation, the browser sends `POST /admin/api/outbox/retry` with `X-Arara-Confirm: retry-dead` and the access token.
 
-A ação recoloca na fila as falhas definitivas de **todos os tenants configurados**, preservando os IDs. Cada schema é atualizado separadamente. A nova tentativa pode produzir duplicatas. Verifique o estado no painel e use consumidores idempotentes. Para operar um único tenant, consulte [Outbox::retry_dead](outbox.md). As mensagens já isoladas na fila de falhas de um consumidor seguem um fluxo de recuperação separado.
+The action requeues permanent failures for **all configured tenants** and preserves their IDs. Each schema updates separately. Retries can produce duplicates. Check the dashboard for status and use idempotent consumers. To operate on a single tenant, see [Outbox::retry_dead](outbox.md). Messages already isolated in a consumer's dead-letter queue follow a separate recovery process.
 
-## Interpretar os dados
+## Interpreting the data
 
-- **HTTP** apresenta volume, média de requisições por segundo nos intervalos completos da janela, tempo até a resposta e proporção de erros 5xx. O ponto mais recente do gráfico representa um segundo parcial. Não são exibidos parâmetros das URLs nem dados dos usuários.
-- **Serviços** lista nomes, número de origens distintas e o circuito local de cada serviço. Um circuito fechado permite chamadas. Ele não garante que o destino esteja saudável. A tela diferencia a ausência de configuração de uma falha no registro.
-- **Agendamentos** mostra horários UTC e execuções. Pausar não cancela trabalho em andamento. A ação afeta somente o processo que recebeu a requisição e se perde no reinício. Em um cluster, use uma rota administrativa por réplica ou afinidade de instância. Para coordenação automática, consulte [Cron com Redis](cron.md).
-- **Eventos** mostra confirmações de publicação, mensagens remotas, falhas e reconexões. O [Redis Pub/Sub](events.md) não armazena histórico para reenvio.
+- **HTTP** shows volume, mean requests per second over complete intervals in the window, response time, and the proportion of 5xx errors. The latest chart point represents a partial second. The dashboard omits URL parameters and user data.
+- **Serviços** (Services) lists names, distinct origin counts, and the local circuit breaker for each service. A closed circuit allows calls. It does not guarantee a healthy destination. The view distinguishes missing configuration from a registry failure.
+- **Agendamentos** (Schedules) shows UTC times and job executions. Pausing a job leaves current work running. The pause affects only the process that received the request and resets on restart. In a cluster, use a per-replica administrative route or instance affinity. For automatic coordination, see [Cron with Redis](cron.md).
+- **Eventos** (Events) shows publication acknowledgments, remote messages, failures, and reconnections. [Redis Pub/Sub](events.md) keeps no replay history.
 
-As métricas locais agregam os tenants desta instância. A aba Instâncias soma as métricas das réplicas ativas. Conceda os papéis administrativos apenas a operadores da aplicação. Para agregar várias instâncias e reter séries temporais, veja o [painel provisionado no Grafana](observability.md).
+Local metrics aggregate tenants on the current instance. The Instances tab sums metrics across active replicas. Grant administrative roles only to application operators. To aggregate multiple instances and retain time series, see the [provisioned Grafana dashboard](observability.md).

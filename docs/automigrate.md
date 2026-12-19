@@ -1,10 +1,12 @@
 # AutoMigrate
 
-Use `plan_migration::<M>()` para comparar um modelo com o catálogo do banco e ver o SQL previsto. A chamada só consulta metadados. Execute `auto_migrate::<M>()` para recalcular o plano, aplicar o DDL e conferir o resultado. Os dois métodos retornam `arara_orm::automigrate::Plan` com o nome da tabela, a lista de comandos e o método `is_empty()`.
+**English** · [Português (Brasil)](pt-BR/automigrate.md) · [All guides](README.md)
 
-## Exemplo
+Call `plan_migration::<M>()` to compare a model with the database catalog and preview the SQL. The preview reads metadata only. Call `auto_migrate::<M>()` to recalculate the plan, apply the DDL, and verify the result. Both methods return `arara_orm::automigrate::Plan`, which provides the table name, the list of statements, and an `is_empty()` method.
 
-O exemplo abaixo presume uma conexão `Database` configurada para [PostgreSQL ou Oracle](bancos.md). Execute a atualização durante a implantação, com uma credencial autorizada a executar DDL. No Arara integrado importe os tipos de `arara::orm` e inclua `crate_path = "arara::orm"` no atributo da struct.
+## Example
+
+This example assumes a `Database` connection configured for [PostgreSQL or Oracle](bancos.md). Apply schema changes during deployment with credentials that allow DDL. When using the ORM through Arara, import the types from `arara::orm` and include `crate_path = "arara::orm"` in the struct attribute.
 
 ```rust
 use arara_orm::{Database, Model, NaiveDateTime, Result};
@@ -33,7 +35,7 @@ async fn preparar(db: &Database, aplicar: bool) -> Result<()> {
 }
 ```
 
-Se a tabela já contém `id` e `descricao` compatíveis, o plano acrescenta as duas colunas opcionais. As linhas existentes recebem NULL em ambas e continuam visíveis. Uma nova chamada com o mesmo modelo devolve uma lista vazia.
+If the table already has compatible `id` and `descricao` columns, the plan adds the two optional columns. Existing rows get NULL in both and remain visible. After applying the plan, another call with the same model returns an empty list.
 
 ```sql
 -- PostgreSQL
@@ -45,46 +47,46 @@ ALTER TABLE tarefas ADD COLUMN prazo TIMESTAMP(6), ADD COLUMN excluida_em TIMEST
 ALTER TABLE tarefas ADD (prazo TIMESTAMP(6), excluida_em TIMESTAMP(6))
 ```
 
-## Decisões de atualização
+## How AutoMigrate decides what to change
 
-| Situação encontrada | Ação |
+| Condition | Action |
 | --- | --- |
-| Tabela ausente | Criar com chave primária simples. Atributo `generated` gera uma coluna IDENTITY |
-| Nova coluna `Option<T>` | Acrescentar em um único ALTER TABLE, agrupando as adições |
-| Coluna existente fora do modelo ou campo marcado com `skip` | Preservar a coluna existente e ignorar o campo em memória |
-| Nova coluna obrigatória, mesmo em tabela vazia | Interromper antes do DDL. Prever valor inicial e migração de dados |
-| Incompatibilidade de tipo, nulabilidade, chave primária, identidade ou coluna calculada mapeada para escrita | Interromper com `Error::Migration` |
-| Índices secundários, unicidade, vínculos, mudança de nome ou remoção | Definir por [migrations versionadas](migrations.md) |
+| Missing table | Create the table with a single-column primary key. The `generated` attribute creates an IDENTITY column |
+| New `Option<T>` column | Add all new optional columns in a single ALTER TABLE statement |
+| Existing column outside the model or a field marked `skip` | Preserve the existing column and ignore the in-memory field |
+| New required column, even on an empty table | Stop before running DDL. Plan an initial value and a data migration |
+| Type, nullability, primary key, or identity mismatch, or a computed column mapped for writes | Stop with `Error::Migration` |
+| Secondary indexes, uniqueness constraints, relationships, renames, or removals | Define these changes in [versioned migrations](migrations.md) |
 
-A comparação utiliza nomes físicos simples, com esquema opcional. Um campo opcional renomeado pode ser entendido como coluna nova. Para preservar o nome existente, use `#[arara(column = "nome_anterior")]`. Colunas obrigatórias extras sem valor padrão podem impedir novos INSERTs. Verifique esses casos ao mapear tabelas legadas. A conferência de metadados não valida os dados armazenados, os defaults, as regras de negócio nem todas as restrições da tabela.
+AutoMigrate compares simple physical names, optionally qualified by schema. It may treat a renamed optional field as a new column. Use `#[arara(column = "nome_anterior")]` to retain the original column name. Extra required columns without defaults can prevent new INSERTs. Check for these cases when mapping legacy tables. Metadata checks do not validate stored values, defaults, business rules, or every table constraint.
 
-## Tipos criados
+## Generated column types
 
-| Campo Rust | PostgreSQL | Oracle |
+| Rust field | PostgreSQL | Oracle |
 | --- | --- | --- |
 | `i64` | BIGINT | NUMBER(19) |
 | `i32` | INTEGER | NUMBER(10) |
-| `bool` | BOOLEAN | NUMBER(1) com CHECK para 0 e 1 |
+| `bool` | BOOLEAN | NUMBER(1) with a CHECK constraint allowing 0 and 1 |
 | `String` | TEXT | VARCHAR2(1000 CHAR) |
 | `Vec<u8>` | BYTEA | RAW(2000) |
 | `Decimal` | NUMERIC | NUMBER |
 | `f64` | DOUBLE PRECISION | BINARY_DOUBLE |
 | `NaiveDateTime` | TIMESTAMP(6) | TIMESTAMP(6) |
 | [`Uuid`](tipos.md) | UUID | RAW(16) |
-| [`Json`](tipos.md) | JSONB | VARCHAR2(4000 BYTE) com validação de documento |
+| [`Json`](tipos.md) | JSONB | VARCHAR2(4000 BYTE) with document validation |
 
-O contrato de tipos aceita VARCHAR preexistente no PostgreSQL e reconhece VARCHAR2 e RAW de outros tamanhos no Oracle. Limites de tamanho e escala decimal existentes continuam valendo. No Oracle, NUMBER com escala zero e precisão 1, 10 ou 19 é interpretado como booleano ou inteiro. Quando for necessário controlar precisão, escala, comprimento ou defaults por coluna, use scripts revisados.
+The type checker accepts existing VARCHAR columns on PostgreSQL and recognizes VARCHAR2 and RAW columns of other sizes on Oracle. Existing length limits and decimal scales still apply. On Oracle, AutoMigrate interprets NUMBER with scale zero and precision 1, 10, or 19 as a Boolean or integer. Use reviewed scripts when you need per-column control over precision, scale, length, or defaults.
 
-## Operação e concorrência
+## Deployment and concurrency
 
-- Cada chamada atende um modelo em uma conexão própria. A prévia não reserva o esquema. Se precisar executar exatamente o SQL aprovado em revisão, salve-o como migration versionada.
-- No PostgreSQL, a execução usa a trava transacional do migrador de scripts. O DDL e a conferência posterior participam da mesma transação. Use o isolamento padrão READ COMMITTED e um `search_path` confiável. Tabelas temporárias, herdadas e encontradas em outro esquema sem qualificação ficam fora do fluxo automático.
-- No Oracle, cada chamada reúne as alterações em um único DDL. O commit implícito pode preservar uma alteração mesmo quando a verificação subsequente falha. Execute um único processo de implantação por vez. Após falha, confira o catálogo e repita a prévia antes de aplicar.
-- AutoMigrate consulta a estrutura atual e não mantém histórico de versões nem comandos de reversão. Evite administrar os mesmos objetos simultaneamente pelos dois mecanismos.
+- Each call handles one model on its own connection. A preview does not lock the schema. To run the exact SQL approved in review, save it as a versioned migration.
+- On PostgreSQL, AutoMigrate uses the same transaction-level lock as the script migrator. The DDL and the verification that follows run in the same transaction. Use the default READ COMMITTED isolation level and a trusted `search_path`. AutoMigrate excludes temporary tables, tables involved in inheritance, and unqualified tables resolved in another schema.
+- On Oracle, each call combines changes into a single DDL statement. An implicit commit can leave changes in place even if verification fails. Run one deployment process at a time. After a failure, inspect the catalog and preview the plan again before applying it.
+- AutoMigrate inspects the current structure without maintaining a version history or rollback scripts. Avoid managing the same objects through both mechanisms at the same time.
 
-## Conferir em um banco descartável
+## Verify against a disposable database
 
-O [teste de contrato](../crates/arara-orm/tests/automigrate.rs) usa uma tabela exclusiva chamada `aorm_auto3`, grava dados, evolui o esquema, testa incompatibilidade e remove a tabela ao final. Execute só em um esquema de teste configurado, sem essa tabela.
+The [contract test](../crates/arara-orm/tests/automigrate.rs) creates a dedicated table named `aorm_auto3`, writes data, changes the schema, checks for incompatibilities, and drops the table at the end. Use a configured test schema where this table does not already exist.
 
 ```sh
 cargo test --locked -p arara-orm --all-features --lib automigrate
@@ -92,7 +94,7 @@ ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --features postgres --test aut
 ARARA_ORM_TEST=1 cargo test --locked -p arara-orm --no-default-features --features oracle --test automigrate -- --ignored oracle
 ```
 
-## Referências de catálogo
+## Catalog references
 
-- [PostgreSQL, pg_attribute](https://www.postgresql.org/docs/17/catalog-pg-attribute.html) e [pg_constraint](https://www.postgresql.org/docs/17/catalog-pg-constraint.html).
-- [Oracle 19c, ALL_TAB_COLS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_TAB_COLS.html), [ALL_CONSTRAINTS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_CONSTRAINTS.html) e [ALTER TABLE](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ALTER-TABLE.html).
+- [PostgreSQL pg_attribute](https://www.postgresql.org/docs/17/catalog-pg-attribute.html) and [pg_constraint](https://www.postgresql.org/docs/17/catalog-pg-constraint.html).
+- [Oracle 19c ALL_TAB_COLS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_TAB_COLS.html), [ALL_CONSTRAINTS](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/ALL_CONSTRAINTS.html), and [ALTER TABLE](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/ALTER-TABLE.html).

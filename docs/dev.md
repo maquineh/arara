@@ -1,40 +1,42 @@
 # Arara dev
 
-Use `arara dev` para recompilar e reiniciar a aplicação automaticamente ao salvar uma mudança. A cada compilação bem-sucedida, o supervisor encerra a instância anterior e executa o novo binário com o argumento `serve`. Se houver erro de compilação, a versão anterior continua atendendo. Corrija o código e salve para tentar de novo.
+**English** · [Português (Brasil)](pt-BR/dev.md) · [All guides](README.md)
 
-## Iniciar
+Use `arara dev` to rebuild and restart your application automatically when you save changes. After a successful build, the supervisor stops the previous instance and runs the new binary with the `serve` argument. If compilation fails, the previous version keeps serving requests. Fix the code and save to try again.
 
-Instale a [CLI](cli.md) e entre na pasta do projeto que contém `Cargo.toml`. Exporte as variáveis do banco e da autenticação. Revise as mudanças de esquema com `cargo run -- plan` e aplique as necessárias com `cargo run -- migrate`. O supervisor nunca aplica migrations.
+## Get started
+
+Install the [CLI](cli.md) and change to the project directory containing `Cargo.toml`. Export the database and authentication variables. Review schema changes with `cargo run -- plan` and apply the necessary changes with `cargo run -- migrate`. The supervisor never applies migrations.
 
 ```sh
 cd loja
 arara dev
 ```
 
-Abra [Swagger UI](http://127.0.0.1:3000/docs) com o endereço padrão. Para testar em uma máquina isolada, sem proxy e com o servidor em loopback, use `ARARA_DEV_NO_AUTH=1 arara dev`. Para parar o supervisor e a aplicação, pressione Ctrl+C. As variáveis são herdadas do processo da CLI. Reinicie a CLI para mudar o ambiente.
+Open [Swagger UI](http://127.0.0.1:3000/docs) at the default address. To test on an isolated machine with no proxy and the server bound to loopback, run `ARARA_DEV_NO_AUTH=1 arara dev`. Press Ctrl+C to stop the supervisor and application. The application inherits environment variables from the CLI process. Restart the CLI to change the environment.
 
-## Opções
+## Options
 
-| Opção | Efeito |
+| Option | Effect |
 | --- | --- |
-| `--bin loja` | Escolhe o executável quando o projeto tem mais de um binário |
-| `--watch templates` | Acrescenta um arquivo ou diretório existente. Pode ser repetida |
-| `--debounce-ms 500` | Aguarda o tempo indicado sem alterações antes de compilar. Aceita de 100 a 10000 ms. Padrão de 350 ms |
+| `--bin loja` | Selects the executable for a project with multiple binaries |
+| `--watch templates` | Adds an existing file or directory to watch. Repeat the option to add more paths |
+| `--debounce-ms 500` | Waits for the specified interval with no changes before starting a build. Accepts 100 to 10,000 ms. The default is 350 ms |
 
 ```sh
 arara dev --bin loja --watch templates --watch ../arara/src --debounce-ms 500
 ```
 
-O supervisor monitora `src/` e seus subdiretórios, `Cargo.toml`, `build.rs` e `.cargo/config.toml`. O exemplo também observa os templates da aplicação e uma cópia local do Arara. Ao editar o framework, confirme que o projeto depende desse caminho. A opção `--watch` solicita um novo build e reinicia o processo. O Cargo continua decidindo quais arquivos recompilar.
+The supervisor watches `src/` and its subdirectories, `Cargo.toml`, `build.rs`, and `.cargo/config.toml`. The example also watches the application’s templates and a local Arara checkout. If you edit the framework, verify that the project dependency points to that checkout. Changes under a `--watch` path trigger a build and process restart. Cargo decides which files need recompilation.
 
-A cada 100 ms, a CLI compara nomes, tamanhos e horários de modificação. Ela ignora diretórios `target`, `.git` e `node_modules`, o arquivo temporário de geração da CLI e links simbólicos encontrados na travessia. Prefira diretórios pequenos e evite incluir arquivos que a aplicação grava durante a execução, como logs. O caminho do executável vem da saída JSON do Cargo, inclusive com `CARGO_TARGET_DIR` personalizado.
+Every 100 ms, the CLI compares file names, sizes, and modification times. It skips `target`, `.git`, and `node_modules` directories, the CLI generator’s temporary file, and symbolic links encountered during traversal. Watch small directories and avoid files that the application writes at runtime, such as logs. The CLI reads the executable path from Cargo’s JSON output, including when you set a custom `CARGO_TARGET_DIR`.
 
-## Efeitos da reinicialização
+## What happens during a restart
 
-Altere, por exemplo, um limite em `src/api/produto.rs` e mantenha a descrição do campo no OpenAPI sincronizada com a regra de validação. Salve o arquivo e aguarde o novo PID no terminal. Recarregue a página do Swagger para ver a mudança.
+Try changing a limit in `src/api/produto.rs`. Update the OpenAPI field description to match the validation rule. Save the file and wait for the new PID in the terminal. Reload Swagger UI to see the change.
 
-A troca do processo interrompe conexões abertas, inclusive WebSockets e SSE, e descarta estado em memória. Há um breve intervalo até o novo processo abrir a porta. Uma falha durante a inicialização do novo binário, como uma migration pendente, deixa a API parada até a próxima alteração ou reinicialização manual. Use o comando em desenvolvimento.
+Replacing the process closes open connections, including WebSockets and SSE, and discards in-memory state. There is a brief gap before the new process opens the port. If startup fails, for example because a migration is pending, the API stays offline until the next change or a manual restart. Use this command for development.
 
-## Teste automatizado
+## Automated test
 
-Na raiz do Arara, execute `cargo test --locked -p arara-cli --test dev`. Em Unix o teste inicia um servidor TCP temporário, induz um erro de compilação, confirma a disponibilidade da versão anterior, testa a recuperação e a observação de uma pasta adicional e verifica a liberação da porta após SIGINT.
+From the Arara repository root, run `cargo test --locked -p arara-cli --test dev`. On Unix, the test starts a temporary TCP server, triggers a compilation error, and confirms that the previous version remains available. It also checks recovery, watches an additional directory, and verifies that SIGINT releases the port.

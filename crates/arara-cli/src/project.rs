@@ -129,17 +129,23 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
     let config = include_str!("../templates/env.in")
         .replace("@APP@", name)
         .replace("@CONNECTION@", variables);
-    let readme = include_str!("../templates/README.md.in")
-        .replace("@APP@", name)
-        .replace("@PROVIDER@", provider)
-        .replace(
-            "@DOCKER@",
-            if db == "postgres" {
-                include_str!("../templates/compose-pg.md.in").trim_end()
-            } else {
-                include_str!("../templates/compose-ora.md.in").trim_end()
-            },
-        );
+    let (compose_en, compose_pt) = if db == "postgres" {
+        (
+            include_str!("../templates/compose-pg.md.in"),
+            include_str!("../templates/pt-BR/compose-pg.md.in"),
+        )
+    } else {
+        (
+            include_str!("../templates/compose-ora.md.in"),
+            include_str!("../templates/pt-BR/compose-ora.md.in"),
+        )
+    };
+    let readme = |template: &str, compose: &str| {
+        template
+            .replace("@APP@", name)
+            .replace("@PROVIDER@", provider)
+            .replace("@DOCKER@", compose.trim_end())
+    };
 
     // A criação exclusiva do diretório impede mesclar um projeto com arquivos anteriores.
     fs::create_dir(dir).map_err(|e| format!("falha ao criar {directory}: {e}"))?;
@@ -182,7 +188,14 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
         dir.join(".gitignore"),
         "/target\n*.db\n*.db-*\n*.sqlite*\n.env\n.env.*\n!.env.example\n*.key\n*.pem\n*.p12\n*.sso\n",
     )?;
-    fs::write(dir.join("README.md"), readme)?;
+    fs::write(
+        dir.join("README.md"),
+        readme(include_str!("../templates/README.md.in"), compose_en),
+    )?;
+    fs::write(
+        dir.join("README.pt-BR.md"),
+        readme(include_str!("../templates/pt-BR/README.md.in"), compose_pt),
+    )?;
     println!("Aplicação criada em {directory} ({db}). Confira README.md e .env.example.");
     Ok(())
 }

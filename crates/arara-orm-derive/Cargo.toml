@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/maquineh/arara"
-description = "Derive Model para Arara ORM"
+description = "Model derive macro for Arara ORM"
 
 [lib]
 proc-macro = true
