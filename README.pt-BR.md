@@ -1,6 +1,6 @@
 # Arara 1.0.0
 
-[English](README.md) · **Português (Brasil)** · [Todos os guias](docs/pt-BR/README.md)
+[English](README.md) · **Português (Brasil)** · [Documentação](https://maquineh.github.io/arara/pt-BR/) · [Guias no GitHub](docs/pt-BR/README.md)
 
 O Arara é um microframework Rust com rotas inspiradas no Sinatra. A CLI cria uma aplicação para PostgreSQL ou Oracle e gera uma API por recurso, com DTOs validados, documentação interativa e permissões do Keycloak. O Redis é opcional. O [Arara ORM 0.4.1](crates/arara-orm) continua independente do framework.
 
@@ -167,7 +167,7 @@ arara generate crud produto nome:string:min=2:max=120 preco:i64:min=0 ativo:bool
 cargo check
 ```
 
-Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v1.0.0` do repositório privado.
+Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v1.0.0` do repositório público.
 
 Exporte as [variáveis de conexão](docs/pt-BR/bancos.md) indicadas em `.env.example`. O aplicativo lê o ambiente do processo. Para PostgreSQL, informe `ARARA_POSTGRES_URL`. Em um banco de desenvolvimento exclusivo, revise o SQL antes de aplicar as mudanças.
 
@@ -217,7 +217,7 @@ A atualização traz `Schema::plan_migration` e `Schema::auto_migrate` para o [m
 
 ### Instalação pelo GitHub
 
-Use uma conta com acesso ao [repositório privado](https://github.com/maquineh/arara). O Cargo encontra os crates no workspace. Escolha uma das opções e mantenha as credenciais fora do manifesto. Consulte o [guia de conexão](docs/pt-BR/bancos.md) para selecionar o driver e configurar o ambiente.
+Use o [repositório público](https://github.com/maquineh/arara). O Cargo encontra os crates no workspace. Escolha uma das opções e mantenha as credenciais fora do manifesto. Consulte o [guia de conexão](docs/pt-BR/bancos.md) para selecionar o driver e configurar o ambiente.
 
 ```toml
 [dependencies]

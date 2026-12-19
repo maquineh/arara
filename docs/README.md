@@ -1,6 +1,6 @@
 # Arara documentation
 
-**English** · [Português (Brasil)](pt-BR/README.md) · [Project home](../README.md)
+**English** · [Português (Brasil)](pt-BR/README.md) · [Online documentation](https://maquineh.github.io/arara/) · [Project home](../README.md)
 
 ## Where to start
 

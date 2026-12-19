@@ -1,6 +1,6 @@
 # Arara
 
-**English** · [Português (Brasil)](README.pt-BR.md) · [Documentation](docs/README.md) · [Examples](examples) · [Upgrade to 1.0](docs/estabilidade.md)
+**English** · [Português (Brasil)](README.pt-BR.md) · [Documentation](https://maquineh.github.io/arara/) · [Guides on GitHub](docs/README.md) · [Examples](examples) · [Upgrade to 1.0](docs/estabilidade.md)
 
 Arara is a Rust web framework with Sinatra-style routes on top of Axum and Tower. Start with a single handler or generate a working API with a database schema, input validation, Keycloak permissions and TypeScript clients. The [ORM](docs/orm.md) also works in command-line tools and background workers.
 
@@ -43,7 +43,7 @@ The screenshot shows the GraphQL-enabled demo. To run that version, replace `--n
 
 ## Add Arara to a Rust project
 
-To run the first snippet, save it as `src/main.rs` in a new Cargo project and add these dependencies. Access to the private Git repository is required. For a local checkout, use `path = "../arara"` in place of `git` and `tag`.
+To run the first snippet, save it as `src/main.rs` in a new Cargo project and add these dependencies. For a local checkout, use `path = "../arara"` in place of `git` and `tag`.
 
 ```toml
 [dependencies]

@@ -28,7 +28,7 @@ A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco 
 | Git com tag `v1.0.0` | `arara new loja --git` |
 | Distribuição pública após envio ao crates.io | `arara new loja --registry` |
 
-Se a cópia de instalação já não existir, a CLI do checkout usa a dependência Git. A CLI empacotada para o crates.io usa `arara-web` por padrão. Consulte o [guia de distribuição](publicacao.md). Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
+Se a cópia de instalação já não existir, a CLI do checkout usa a dependência Git. A CLI empacotada para o crates.io usa `arara-web` por padrão. Consulte o [guia de distribuição](publicacao.md). Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. Gere e versione o `Cargo.lock` do aplicativo.
 
 A CLI também cria `Dockerfile`, `compose.yaml`, `.dockerignore` e os exemplos de [controllers](controllers.md) e [jobs](jobs.md). O guia de [Docker](docker.md) descreve o contexto adicional usado para compilar o projeto no contêiner. O perfil `jobs` inclui RabbitMQ e worker.
 

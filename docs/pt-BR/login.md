@@ -38,7 +38,7 @@ A descoberta e a consulta de chaves são requisições distintas. Confira també
 
 ### Google e GitLab
 
-Use os escopos `openid email profile`. No GitLab.com, o emissor padrão é `https://gitlab.com`. Para GitLab Self-Managed, confira o campo `issuer` do documento público da instalação. Para a PRODAM, verifique o documento publicado em `https://git.prodam.am.gov.br/.well-known/openid-configuration` a partir da rede autorizada. O teste desta versão usou só o GitLab.com. Não solicite escopos de repositório apenas para autenticar.
+Use os escopos `openid email profile`. No GitLab.com, o emissor padrão é `https://gitlab.com`. Para GitLab Self-Managed, confira o campo `issuer` do documento público da instalação. Por exemplo, consulte `https://git.example.org/.well-known/openid-configuration` no host do seu GitLab. O teste desta versão usou só o GitLab.com. Não solicite escopos de repositório apenas para autenticar.
 
 ### gov.br
 

@@ -38,7 +38,7 @@ Discovery and key retrieval are separate requests. Check the overall route and p
 
 ### Google and GitLab
 
-Use the `openid email profile` scopes. On GitLab.com, the default issuer is `https://gitlab.com`. For GitLab Self-Managed, check the `issuer` field in the installation's public discovery document. For PRODAM, check `https://git.prodam.am.gov.br/.well-known/openid-configuration` from an authorized network. GitLab sign-in tests for this release covered GitLab.com only. Avoid requesting repository scopes for authentication alone.
+Use the `openid email profile` scopes. On GitLab.com, the default issuer is `https://gitlab.com`. For GitLab Self-Managed, check the `issuer` field in the installation's public discovery document. For example, check `https://git.example.org/.well-known/openid-configuration` on your GitLab host. GitLab sign-in tests for this release covered GitLab.com only. Avoid requesting repository scopes for authentication alone.
 
 ### gov.br
 

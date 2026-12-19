@@ -28,7 +28,7 @@ Choose a new directory. The CLI refuses to overwrite an existing project. Postgr
 | Git tag `v1.0.0` | `arara new loja --git` |
 | Public package once published on crates.io | `arara new loja --registry` |
 
-If the original checkout is no longer available, a CLI installed from source falls back to the Git dependency. The CLI packaged for crates.io defaults to `arara-web`. See the [distribution guide](publicacao.md). To share an application across machines, use `--git` or adjust the path in `Cargo.toml`. Git needs access to the private repository, including in CI. Generate and commit the application’s `Cargo.lock`.
+If the original checkout is no longer available, a CLI installed from source falls back to the Git dependency. The CLI packaged for crates.io defaults to `arara-web`. See the [distribution guide](publicacao.md). To share an application across machines, use `--git` or adjust the path in `Cargo.toml`. Generate and commit the application’s `Cargo.lock`.
 
 The CLI also creates `Dockerfile`, `compose.yaml`, `.dockerignore`, and examples for [controllers](controllers.md) and [jobs](jobs.md). The [Docker guide](docker.md) explains the additional build context needed to compile the project in a container. The `jobs` profile includes RabbitMQ and a worker.
 
