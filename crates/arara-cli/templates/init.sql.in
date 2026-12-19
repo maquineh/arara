@@ -1,0 +1,5 @@
+-- Executado somente na criação de um volume PostgreSQL novo.
+\getenv app_password PG_APP_PASSWORD
+CREATE ROLE arara LOGIN PASSWORD :'app_password';
+GRANT CONNECT ON DATABASE arara TO arara;
+GRANT USAGE, CREATE ON SCHEMA public TO arara;

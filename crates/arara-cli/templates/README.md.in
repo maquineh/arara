@@ -37,3 +37,58 @@ Edite os recursos em `src/api/<recurso>.rs`. O registro em `src/api/mod.rs`
 é mantido pela CLI. Para compartilhar o projeto, confira o caminho da dependência
 Arara em `Cargo.toml`. Com uma dependência Git privada, configure o acesso ao
 repositório também no ambiente de integração contínua.
+
+## Controllers, serviços e tenants
+
+Execute `cargo run --example controllers` com a porta 3000 livre para ver
+um controller isolado e a injeção de um serviço compartilhado e outro por
+requisição. Essa demonstração não abre o banco nem registra rotas na sua API.
+
+Com `ARARA_TENANTS=acme:loja_a,bravo:loja_b`, crie os schemas antes de migrar.
+Para usar `acme`, envie `X-Tenant-ID: acme` e atribua ao token o papel
+`tenant:acme`, além da permissão do recurso. O modo sem login fica indisponível
+quando há tenants. A cota por usuário, tenant e recurso pode ser ativada com
+`ARARA_RATE_LIMIT=60`, `ARARA_RATE_WINDOW_SECONDS=60` e Redis configurado.
+
+## Desenvolvimento e jobs
+
+`arara dev` recompila e reinicia o servidor durante o desenvolvimento. Aplique
+as migrations separadamente. Cada recurso também expõe `/ws` e `/events`
+sob a rota da coleção, por exemplo `/produtos/events`.
+
+Para testar fora de contêineres, exporte `ARARA_RABBITMQ_URL` e use
+`cargo run --features jobs --example jobs -- work`. Em outro terminal com
+a mesma configuração, execute `cargo run --features jobs --example jobs -- publish acme 123`.
+O consumidor de exemplo valida o identificador e registra o processamento.
+Adapte a tarefa em `examples/jobs.rs` antes de usá-la em produção.
+
+## Docker Compose
+
+Use Docker com BuildKit e Compose v2.17 ou posterior. O build usa uma cópia
+local do framework, inclusive quando o manifesto aponta para uma tag Git.
+Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.6.
+O padrão é `../arara`. Use um realm do Keycloak acessível por HTTPS dentro
+dos contêineres. O modo sem autenticação fica desativado no Compose.
+
+No primeiro uso, a partir desta pasta, gere senhas locais e únicas. Troque o
+emissor do exemplo pelo URL real. O comando recusa substituir um `.env`
+existente. Se já tiver esse arquivo, inclua nele as variáveis que faltam.
+
+@DOCKER@
+
+```sh
+docker compose --profile jobs config --quiet
+docker compose --profile jobs build
+docker compose run --rm api plan
+# Revise o plano antes de executar a próxima etapa.
+docker compose run --rm api migrate
+docker compose --profile jobs up -d
+docker compose --profile jobs run --rm worker publish acme 123
+docker compose --profile jobs logs worker
+```
+
+Apenas a API é publicada no host em `127.0.0.1:3000`. Redis atende ao
+cache e ao limite padrão de 60 requisições por minuto. O perfil `jobs` ativa
+RabbitMQ e o worker. Use `docker compose --profile jobs down` para parar os
+serviços preservando os volumes. Mantenha as credenciais usadas na criação
+dos volumes. Alterar somente o `.env` não faz rotação de senhas.

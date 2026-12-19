@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1
+FROM rust:1.98-bookworm AS build
+WORKDIR /app
+# Contexto nomeado do BuildKit. O build não usa credenciais do GitHub.
+COPY --from=framework /Cargo.toml /framework/
+COPY --from=framework /crates /framework/crates
+COPY --from=framework /src /framework/src
+COPY --from=framework /examples /framework/examples
+# A lista de inclusão em .dockerignore deixa .env e target fora da imagem.
+COPY . .
+RUN sed -i 's|^arara = { .*, default-features =|arara = { path = "/framework", default-features =|' Cargo.toml \
+    && grep -q '^arara = { path = "/framework",' Cargo.toml \
+    && cargo build --release --features jobs --bin @APP@ --example jobs
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3@OCI_PACKAGES@ \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/target/release/@APP@ /usr/local/bin/api
+COPY --from=build /app/target/release/examples/jobs /usr/local/bin/jobs
+USER 10001:10001
+ENV ARARA_BIND=0.0.0.0:3000
+EXPOSE 3000
+ENTRYPOINT ["/usr/local/bin/api"]
+CMD ["serve"]

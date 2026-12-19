@@ -21,9 +21,11 @@ A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco 
 | --- | --- |
 | Caminho absoluto da cópia que instalou a CLI | `arara new loja` |
 | Caminho de outra cópia local | `arara new loja --arara-path ../arara` |
-| Git com tag `v0.5.0` | `arara new loja --git` |
+| Git com tag `v0.6.0` | `arara new loja --git` |
 
 Se a cópia de instalação já não existir, a CLI usa a dependência Git. Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
+
+A v0.6 também cria `Dockerfile`, `compose.yaml`, `.dockerignore` e os exemplos de [controllers](controllers.md) e [jobs](jobs.md). O guia de [Docker](docker.md) descreve o contexto adicional usado para compilar o projeto no contêiner. O perfil `jobs` inclui RabbitMQ e worker.
 
 ## Configurar o banco e testar localmente
 
@@ -46,6 +48,8 @@ curl -i 'http://127.0.0.1:3000/produtos?page=1&per_page=20'
 ```
 
 O POST devolve 201 com o `id` criado. Um preço de `-1` gera 422. Use o `id` para consultar, substituir com PUT ou excluir com DELETE. O servidor verifica se há mudanças pendentes ao iniciar. Para alterar o esquema, consulte as restrições de [AutoMigrate](automigrate.md). Use [migrations versionadas](migrations.md) para adicionar campos obrigatórios a tabelas existentes, alterar dados ou criar vínculos.
+
+Para recompilar a cada alteração, use [`arara dev`](dev.md) no lugar de `cargo run -- serve`. Aplique DDL separadamente. Ao habilitar [multi-tenancy](tenants.md), configure a autenticação e os papéis antes de servir. A API pode compartilhar uma [cota Redis](rate-limit.md) entre réplicas. Cada recurso expõe ainda [WebSocket e SSE](realtime.md).
 
 ## Descrever novos recursos
 
@@ -87,9 +91,10 @@ No projeto criado, `api::register` devolve uma `arara::crud::Application`. Para 
 let app = api::register(arara::crud::Application::new("loja"));
 let auth = arara::keycloak::Keycloak::from_env()?;
 let cache = arara::cache::RedisCache::from_env().await?;
-let http = app.into_app(db, auth, cache)
+let options = arara::crud::Options::from_env()?;
+let http = app.into_app_with(db, auth, cache, options)
     .get("/health", || async { "ok" });
 http.run("127.0.0.1:3000").await?;
 ```
 
-O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.
+Para manter os três comandos e injetar serviços no mesmo servidor, veja [Application::with_app](controllers.md). O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.

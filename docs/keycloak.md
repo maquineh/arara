@@ -39,6 +39,8 @@ printf 'Authorization: Bearer %s\n' "$ACCESS_TOKEN" |
 
 Sem token ou com token inválido, a API responde 401 com `WWW-Authenticate: Bearer`. Um token válido sem permissão produz 403. A indisponibilidade de chaves válidas do emissor produz 503. O corpo contém `erro` com uma mensagem genérica.
 
+Com [multi-tenancy](tenants.md), atribua também `tenant:<id>` no mesmo client. Para abrir uma assinatura WebSocket ou SSE, ou emitir o ticket, a API exige a mesma permissão de leitura do recurso. O stream acompanha a expiração do token.
+
 ## Proteger uma rota própria
 
 ```rust

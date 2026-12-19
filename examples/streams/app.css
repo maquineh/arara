@@ -1,0 +1,19 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #142d3b; background: #f4f6f7; font: 1rem/1.5 system-ui,sans-serif }
+main { width: min(44rem, 90%); margin: 2rem auto }
+header,.controls { display: flex; align-items: center; justify-content: space-between; gap: .75rem }
+header { border-bottom: 1px solid #cad4da; padding-bottom: .8rem; margin-bottom: 2.4rem }
+strong { font-size: 1.35rem; letter-spacing: -.04em; color: #006659 }
+span,small,label,p { color: #4a6373 }
+h1 { font-size: clamp(1.7rem,5vw,2.4rem); line-height: 1.2; letter-spacing: -.04em; margin: 0 }
+h2 { font-size: 1.08rem; margin: 0 0 .4rem }
+.channels { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(15rem,100%),1fr)); margin: 1.5rem 0 1rem }
+article,form { background: white; border-radius: .75rem; padding: 1.4rem; border: 1px solid #dbe3e6 }
+article output { display: block; font: bold 2.8rem/1.5 monospace; color: #006659 }
+#sse output { color: #2153ab }
+input,button { margin-top: 1rem; padding: .75rem; font: inherit; border-radius: .4rem; border: 1px solid #8ca3ac }
+input { min-width: 0; flex: 1 }
+button { cursor: pointer; background: #006659; color: white; border-color: transparent }
+button:disabled { opacity: .55; cursor: default }
+form p { margin: 1rem 0 0 }
+#reply { margin-left: .4rem; color: #142d3b; font-weight: 600; overflow-wrap: anywhere }

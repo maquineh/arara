@@ -224,9 +224,17 @@ impl App {
                     .allow_headers([
                         header::CONTENT_TYPE,
                         header::AUTHORIZATION,
+                        HeaderName::from_static("x-tenant-id"),
                         HeaderName::from_static("x-csrf-token"),
                     ])
-                    .expose_headers([HeaderName::from_static("x-request-id")]),
+                    .expose_headers([
+                        HeaderName::from_static("x-request-id"),
+                        HeaderName::from_static("x-arara-cache"),
+                        HeaderName::from_static("x-ratelimit-limit"),
+                        HeaderName::from_static("x-ratelimit-remaining"),
+                        HeaderName::from_static("x-ratelimit-reset"),
+                        header::RETRY_AFTER,
+                    ]),
             );
         }
         router.layer(from_fn(envelope))

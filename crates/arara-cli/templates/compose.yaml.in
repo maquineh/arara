@@ -1,0 +1,84 @@
+# Uso local. Gere as credenciais conforme README.md e aplique migrate antes de serve.
+x-build: &build
+  context: .
+  additional_contexts:
+    framework: "${ARARA_CONTEXT:-../arara}"
+
+x-broker: &broker
+  ARARA_RABBITMQ_URL: "amqp://arara:${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD}@rabbitmq:5672/%2f"
+  ARARA_RABBITMQ_QUEUE: "${ARARA_RABBITMQ_QUEUE:-@APP@.jobs}"
+
+services:
+  api:
+    build: *build
+    ports:
+      - "127.0.0.1:${ARARA_PORT:-3000}:3000"
+    environment:
+      <<: *broker
+      ARARA_BIND: "0.0.0.0:3000"
+      ARARA_KEYCLOAK_ISSUER: "${ARARA_KEYCLOAK_ISSUER:?informe o emissor HTTPS do realm}"
+      ARARA_KEYCLOAK_AUDIENCE: "${ARARA_KEYCLOAK_AUDIENCE:-@APP@}"
+      ARARA_KEYCLOAK_CLIENT_ID: "${ARARA_KEYCLOAK_CLIENT_ID:-@APP@}"
+      ARARA_REDIS_URL: "redis://:${REDIS_PASSWORD:?defina REDIS_PASSWORD}@redis:6379/0"
+      ARARA_REDIS_PREFIX: "${ARARA_REDIS_PREFIX:-@APP@:compose}"
+      ARARA_REDIS_TTL_SECONDS: "${ARARA_REDIS_TTL_SECONDS:-60}"
+      ARARA_RATE_LIMIT: "${ARARA_RATE_LIMIT:-60}"
+      ARARA_RATE_WINDOW_SECONDS: "${ARARA_RATE_WINDOW_SECONDS:-60}"
+      ARARA_TENANTS:
+      ARARA_STREAM_ORIGIN:
+@DATABASE@
+    depends_on:
+      redis:
+        condition: service_healthy
+@PG_DEPENDENCY@
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+
+  worker:
+    profiles: ["jobs"]
+    build: *build
+    entrypoint: ["/usr/local/bin/jobs"]
+    command: ["work"]
+    environment: *broker
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+
+  redis:
+    image: redis:7.4-bookworm
+    user: redis
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?defina REDIS_PASSWORD}"
+    command: ["sh", "-ec", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis-data:/data
+
+  rabbitmq:
+    profiles: ["jobs"]
+    image: rabbitmq:4
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: arara
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD}"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 8s
+      retries: 15
+      start_period: 20s
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+@PG_SERVICE@
+volumes:
+  redis-data:
+  rabbit-data:
+@PG_VOLUMES@

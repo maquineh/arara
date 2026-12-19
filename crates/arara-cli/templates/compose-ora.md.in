@@ -1,0 +1,21 @@
+```sh
+(
+  set -eC
+  umask 077
+  {
+    echo 'ARARA_KEYCLOAK_ISSUER=https://id.example.org/realms/arara'
+    for key in REDIS_PASSWORD RABBITMQ_PASSWORD; do
+      secret=$(openssl rand -hex 32)
+      printf '%s=%s\n' "$key" "$secret"
+    done
+  } > .env
+)
+```
+
+Configure no ambiente do Compose `ARARA_ORACLE_DSN` (serviço externo via TCPS),
+`ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, `OCI_DIR` (pasta do Instant Client
+Basic para Linux, mesma arquitetura da imagem) e `ORA_NET_DIR` (Oracle Net).
+Essas pastas são montadas somente para leitura. Os arquivos necessários devem
+ser acessíveis ao UID 10001. Use /opt/oracle/network nos caminhos internos da
+configuração, inclusive ao apontar para a wallet. O banco e o cliente Oracle
+devem ser fornecidos pelo ambiente.

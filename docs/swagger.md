@@ -14,6 +14,12 @@ No modo protegido, cada operação informa o papel de cliente exigido por meio d
 
 As URLs `/docs`, `/docs/*` e `/openapi.json` são públicas no servidor gerado. Restrinja esses caminhos no proxy ou aplique um filtro adicional se o contrato for interno. A interface não envia a especificação a validadores remotos nem permite alterar a origem por parâmetros de consulta.
 
+## Opções do CRUD da v0.6
+
+O contrato da aplicação gerada inclui `X-Tenant-ID` quando o isolamento está ativo e documenta os erros de cota Redis. Também descreve `POST /produtos/stream-ticket` e `GET /produtos/events`. A extensão `x-websocket` informa o caminho da conexão WebSocket. Para testar um fluxo de longa duração, use os [exemplos de cliente](realtime.md). A interface Swagger UI é mais adequada para chamadas HTTP de resposta finita.
+
+Use `openapi::crud_document` com a feature `crud` para exportar o contrato com as mesmas opções. A função `openapi::document` continua disponível para as cinco operações HTTP básicas.
+
 ## Usar somente a documentação
 
 A feature `swagger` funciona sem banco, Redis ou Keycloak. Para publicar o contrato de um recurso que já segue as convenções de CRUD do Arara, registre o roteador na raiz da aplicação.

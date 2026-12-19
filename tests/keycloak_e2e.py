@@ -24,8 +24,8 @@ with socket.socket() as port_selector:
     port = port_selector.getsockname()[1]
 
 app = "loja"
-roles = ["produtos:read", "produtos:write", "produtos:delete"]
-grants = {"reader": roles[:1], "writer": roles, "no_role": [], "wrong_aud": []}
+roles = ["produtos:read", "produtos:write", "produtos:delete", "tenant:acme", "tenant:bravo"]
+grants = {"reader": ["produtos:read", "tenant:acme"], "writer": roles, "no_role": [], "wrong_aud": []}
 clients = [{"clientId": app, "enabled": True, "bearerOnly": True, "protocol": "openid-connect"}]
 users = []
 realm = {
@@ -87,8 +87,15 @@ def exercise(server):
             "grant_type": "client_credentials", "client_id": name,
             "client_secret": client["secret"],
         })["access_token"]
-    script = Path(__file__).with_name("cli_e2e.py")
-    return subprocess.call([sys.executable, script, sys.argv[1]], env=env)
+    for var in ("ARARA_TENANTS", "ARARA_RATE_LIMIT", "ARARA_RATE_WINDOW_SECONDS", "ARARA_STREAM_ORIGIN"):
+        env.pop(var, None)
+    scripts = ["cli_e2e.py"]
+    if os.getenv("ARARA_TENANT_E2E") == "1":
+        scripts += ["tenant_e2e.py", "streams_e2e.py"]
+    for name in scripts:
+        script = Path(__file__).with_name(name)
+        subprocess.run([sys.executable, script, sys.argv[1]], env=env, check=True)
+    return 0
 
 
 with TemporaryDirectory(prefix="arara-kc-") as tmp:

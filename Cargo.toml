@@ -4,14 +4,16 @@ resolver = "3"
 
 [package]
 name = "arara"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
 
 [features]
-crud = ["orm", "swagger", "keycloak", "redis"]
+crud = ["orm", "swagger", "keycloak", "redis", "realtime"]
+realtime = ["axum/ws", "dep:futures-util", "dep:async-stream"]
+jobs = ["dep:lapin", "dep:tokio-executor-trait", "dep:async-reactor-trait", "dep:futures-util"]
 swagger = ["dep:flate2"]
 keycloak = ["dep:jsonwebtoken", "dep:reqwest", "dep:base64"]
 redis = ["dep:redis", "dep:sha2", "dep:rustls"]
@@ -38,6 +40,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 url = "2"
 
+futures-util = { version = "0.3", optional = true }
+async-stream = { version = "0.3", optional = true }
+lapin = { version = "3.7.2", default-features = false, features = ["native-tls"], optional = true }
+tokio-executor-trait = { version = "3.1", optional = true }
+async-reactor-trait = { version = "3.1", optional = true }
+
 # APIs geradas
 jsonwebtoken = { version = "9.3", default-features = false, optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "tls12"], optional = true }
@@ -60,6 +68,7 @@ arara-db = { path = "crates/arara-db", default-features = false, optional = true
 arara-orm = { path = "crates/arara-orm", default-features = false, optional = true }
 
 [dev-dependencies]
+tokio-tungstenite = "0.29"
 tracing-subscriber = "0.3"
 rsa = { version = "0.9", features = ["sha2"] }
 
@@ -82,3 +91,11 @@ opt-level = 2
 [[example]]
 name = "orm_api"
 required-features = ["orm"]
+
+[[example]]
+name = "jobs"
+required-features = ["jobs"]
+
+[[example]]
+name = "realtime"
+required-features = ["realtime"]

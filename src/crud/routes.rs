@@ -1,90 +1,46 @@
-use super::{Crud, Database, Keycloak, RedisCache, Router};
-use crate::{cache::Lookup, orm::Error, validation::Validated};
+use super::{
+    Crud, CrudService,
+    access::{self, Context, Runtime},
+};
+use crate::{Controller, Inject, cache::Lookup, orm::Error, validation::Validated};
 use axum::{
-    Extension, Json,
+    Extension, Json, Router,
     extract::{
-        Path, Query, Request,
+        Path, Query,
         rejection::{PathRejection, QueryRejection},
     },
-    http::{Method, StatusCode, header},
-    middleware::{Next, from_fn},
+    http::StatusCode,
     response::{IntoResponse, Response},
     routing::get,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{future::Future, sync::Arc};
+use std::{future::Future, marker::PhantomData, sync::Arc};
 
-pub(super) fn router<M: Crud>() -> Router {
-    let path = M::RESOURCE.path;
-    Router::new()
-        .route(path, get(list::<M>).post(create::<M>))
-        .route(
-            &format!("{path}/{{id}}"),
-            get(one::<M>).put(update::<M>).delete(remove::<M>),
-        )
+struct CrudController<M> {
+    runtime: Arc<Runtime>,
+    model: PhantomData<M>,
 }
 
-#[derive(Clone)]
-struct Context {
-    cache: Option<RedisCache>,
-    resource: Arc<str>,
-    scope: String,
-}
-
-fn permission(method: &Method) -> Option<&'static str> {
-    match *method {
-        Method::GET | Method::HEAD => Some("read"),
-        Method::POST | Method::PUT => Some("write"),
-        Method::DELETE => Some("delete"),
-        _ => None,
+pub(super) fn controller<M: Crud>(runtime: Arc<Runtime>) -> Router {
+    CrudController::<M> {
+        runtime,
+        model: PhantomData,
     }
+    .routes()
 }
 
-// O filtro é local a cada recurso. Roda antes da extração do corpo e do Redis,
-// inclusive quando Axum usa o handler de GET para responder a HEAD.
-pub(super) fn protect(
-    router: Router,
-    title: &str,
-    path: &'static str,
-    auth: Option<Keycloak>,
-    cache: Option<RedisCache>,
-) -> Router {
-    let resource: Arc<str> = format!("{title}:{path}").into();
-    router.route_layer(from_fn(move |mut req: Request, next: Next| {
-        let auth = auth.clone();
-        let cache = cache.clone();
-        let resource = resource.clone();
-        async move {
-            let Some(action) = permission(req.method()) else {
-                return StatusCode::METHOD_NOT_ALLOWED.into_response();
-            };
-            let scope = if let Some(auth) = auth {
-                let role = format!("{}:{action}", path.trim_start_matches('/'));
-                match auth.authorize_client(req.headers(), &role).await {
-                    Ok(user) => {
-                        let key = format!("{}\0{}", user.issuer, user.sub);
-                        req.extensions_mut().insert(user);
-                        key
-                    }
-                    Err(err) => return err.into_response(),
-                }
-            } else {
-                "local".to_owned()
-            };
-            req.extensions_mut().insert(Context {
-                cache,
-                resource,
-                scope,
-            });
-            let mut response = next.run(req).await;
-            response.headers_mut().insert(
-                header::CACHE_CONTROL,
-                header::HeaderValue::from_static("private, no-store"),
+impl<M: Crud> Controller for CrudController<M> {
+    fn routes(self) -> Router {
+        let path = M::RESOURCE.path;
+        let router = Router::new()
+            .route(path, get(list::<M>).post(create::<M>))
+            .route(
+                &format!("{path}/{{id}}"),
+                get(one::<M>).put(update::<M>).delete(remove::<M>),
             );
-            response
-        }
-    }))
+        access::protect(router, path, self.runtime)
+    }
 }
 
 type Api<T> = Result<T, Failure>;
@@ -184,35 +140,29 @@ impl Context {
         Ok(reply("BYPASS", load.await?))
     }
 
-    async fn invalidate(&self) {
+    async fn committed(&self, event: &str) {
         if let Some(cache) = &self.cache
             && cache.invalidate(&self.resource).await.is_err()
         {
             tracing::warn!("gravação confirmada, invalidação Redis pendente");
         }
-    }
-
-    async fn changed(&self, rows: u64) -> Api<()> {
-        match rows {
-            0 => Err(Failure::NotFound),
-            1 => {
-                self.invalidate().await;
-                Ok(())
-            }
-            _ => Err(Failure::Internal),
-        }
+        self.hub.publish(
+            self.tenant.id(),
+            self.topic,
+            json!({"resource":self.topic,"event":event}),
+        );
     }
 }
 
 async fn list<M: Crud>(
-    Extension(db): Extension<Database>,
+    service: Inject<CrudService>,
     Extension(ctx): Extension<Context>,
     query: Result<Query<Pagination>, QueryRejection>,
 ) -> Api<Response> {
     let Query(args) = query.map_err(|_| Failure::BadQuery)?;
     let (page, size) = args.bounds()?;
     ctx.read(format!("page={page}&per_page={size}"), async {
-        let result = db.model::<M>().order_by("id").paginate(page, size).await?;
+        let result = service.list::<M>(page, size).await?;
         Ok(json!({
             "items":serde_json::to_value(result.items).map_err(|_| Failure::Internal)?,
             "page":result.page,"per_page":result.per_page,
@@ -223,54 +173,56 @@ async fn list<M: Crud>(
 }
 
 async fn one<M: Crud>(
-    Extension(db): Extension<Database>,
+    service: Inject<CrudService>,
     Extension(ctx): Extension<Context>,
     path: Result<Path<i64>, PathRejection>,
 ) -> Api<Response> {
     let id = id_from(path)?;
     ctx.read(format!("id={id}"), async {
-        let item = db.model::<M>().get(id).await?.ok_or(Failure::NotFound)?;
+        let item = service.get::<M>(id).await?;
         serde_json::to_value(item).map_err(|_| Failure::Internal)
     })
     .await
 }
 
 async fn create<M: Crud>(
-    Extension(db): Extension<Database>,
+    service: Inject<CrudService>,
     Extension(ctx): Extension<Context>,
     Validated(data): Validated<M::Input>,
 ) -> Api<(StatusCode, Json<M>)> {
-    let saved = db.model::<M>().create(&M::from_input(0, data)).await?;
-    ctx.invalidate().await;
+    let saved = service.create::<M>(data).await?;
+    ctx.committed("created").await;
     Ok((StatusCode::CREATED, Json(saved)))
 }
 
 async fn update<M: Crud>(
-    Extension(db): Extension<Database>,
+    service: Inject<CrudService>,
     Extension(ctx): Extension<Context>,
     path: Result<Path<i64>, PathRejection>,
     Validated(data): Validated<M::Input>,
 ) -> Api<Json<M>> {
     let id = id_from(path)?;
-    let item = M::from_input(id, data);
-    ctx.changed(db.model::<M>().save(&item).await?).await?;
+    let item = service.update::<M>(id, data).await?;
+    ctx.committed("updated").await;
     Ok(Json(item))
 }
 
 async fn remove<M: Crud>(
-    Extension(db): Extension<Database>,
+    service: Inject<CrudService>,
     Extension(ctx): Extension<Context>,
     path: Result<Path<i64>, PathRejection>,
 ) -> Api<StatusCode> {
     let id = id_from(path)?;
-    ctx.changed(db.model::<M>().filter("id", id).delete().await?)
-        .await?;
+    service.delete::<M>(id).await?;
+    ctx.committed("deleted").await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::access::permission;
     use super::*;
+    use axum::http::Method;
 
     #[test]
     fn methods_use_distinct_permissions() {

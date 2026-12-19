@@ -1,7 +1,7 @@
 use crate::{Result, generate, schema::identifier};
 use std::{fs, path::Path};
 
-const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.5.0""#;
+const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.6.0""#;
 
 fn dependency(explicit: Option<&Path>) -> Result<String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -56,11 +56,11 @@ pub fn create(directory: &str, flags: &[String]) -> Result<()> {
     let (provider, variables) = match db {
         "postgres" => (
             "Postgres",
-            "# ARARA_POSTGRES_URL='postgresql://usuario:senha@db.example.org:5432/loja?sslmode=require'\n# ARARA_POSTGRES_CA=/etc/arara/ca.pem",
+            "# ARARA_POSTGRES_URL='postgresql://usuario:senha@db.example.org:5432/loja?sslmode=require'\n# ARARA_POSTGRES_CA=/etc/arara/ca.pem\n# PG_ADMIN_PASSWORD=\n# PG_APP_PASSWORD=",
         ),
         "oracle" => (
             "Oracle",
-            "# ARARA_ORACLE_DSN=tcps://db.example.org:2484/APP_PDB\n# ARARA_ORACLE_USER=\n# ARARA_ORACLE_PASSWORD=\n# TNS_ADMIN=/etc/arara/oracle",
+            "# ARARA_ORACLE_DSN=tcps://db.example.org:2484/APP_PDB\n# ARARA_ORACLE_USER=\n# ARARA_ORACLE_PASSWORD=\n# TNS_ADMIN=/etc/arara/oracle\n# OCI_DIR=\n# ORA_NET_DIR=",
         ),
         _ => return Err("use postgres ou oracle".into()),
     };
@@ -75,10 +75,17 @@ edition = "2024"
 rust-version = "1.88"
 publish = false
 
+[features]
+jobs = ["arara/jobs"]
+
+[[example]]
+name = "jobs"
+required-features = ["jobs"]
+
 [dependencies]
 arara = {{ {source}, default-features = false, features = ["crud", "{db}"] }}
 serde = {{ version = "1", features = ["derive"] }}
-tokio = {{ version = "1", features = ["macros", "rt-multi-thread"] }}
+tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
 "#
     );
     let main = include_str!("../templates/main.rs.in")
@@ -90,10 +97,28 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread"] }}
         .replace("@CONNECTION@", variables);
     let readme = include_str!("../templates/README.md.in")
         .replace("@APP@", name)
-        .replace("@PROVIDER@", provider);
+        .replace("@PROVIDER@", provider)
+        .replace(
+            "@DOCKER@",
+            if db == "postgres" {
+                include_str!("../templates/compose-pg.md.in").trim_end()
+            } else {
+                include_str!("../templates/compose-ora.md.in").trim_end()
+            },
+        );
 
     // A criação exclusiva do diretório impede mesclar um projeto com arquivos anteriores.
     fs::create_dir(dir).map_err(|e| format!("falha ao criar {directory}: {e}"))?;
+    fs::create_dir(dir.join("examples"))?;
+    fs::write(
+        dir.join("examples/jobs.rs"),
+        include_str!("../../../examples/jobs.rs"),
+    )?;
+    fs::write(
+        dir.join("examples/controllers.rs"),
+        include_str!("../../../examples/controllers.rs"),
+    )?;
+    deployment(dir, name, db == "postgres")?;
     fs::create_dir(dir.join("src"))?;
     fs::create_dir(dir.join("src/api"))?;
     fs::write(dir.join("Cargo.toml"), cargo)?;
@@ -102,9 +127,66 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread"] }}
     fs::write(dir.join(".env.example"), config)?;
     fs::write(
         dir.join(".gitignore"),
-        "/target\n.env\n.env.*\n!.env.example\n",
+        "/target\n.env\n.env.*\n!.env.example\n*.key\n*.pem\n*.p12\n*.sso\n",
     )?;
     fs::write(dir.join("README.md"), readme)?;
     println!("Aplicação criada em {directory} ({db}). Confira README.md e .env.example.");
+    Ok(())
+}
+
+/// O contexto do aplicativo é sempre a sua própria pasta. O framework é um
+/// contexto separado, tanto para dependências por caminho quanto para Git.
+fn deployment(dir: &Path, name: &str, postgres: bool) -> Result<()> {
+    let db = if postgres {
+        include_str!("../templates/compose-pg.yaml.in")
+    } else {
+        include_str!("../templates/compose-ora.yaml.in")
+    };
+    let compose = include_str!("../templates/compose.yaml.in")
+        .replace("@APP@", name)
+        .replace("@DATABASE@", db.trim_end())
+        .replace(
+            "@PG_DEPENDENCY@",
+            if postgres {
+                "      postgres:\n        condition: service_healthy"
+            } else {
+                ""
+            },
+        )
+        .replace(
+            "@PG_SERVICE@",
+            if postgres {
+                include_str!("../templates/postgres.yaml.in")
+            } else {
+                ""
+            },
+        )
+        .replace(
+            "@PG_VOLUMES@",
+            if postgres {
+                "  pg-data:\n  pg-socket:"
+            } else {
+                ""
+            },
+        );
+    let dockerfile = include_str!("../templates/Dockerfile.in")
+        .replace("@APP@", name)
+        .replace(
+            "@OCI_PACKAGES@",
+            if postgres { "" } else { " libaio1 libnsl2" },
+        );
+    fs::write(dir.join("Dockerfile"), dockerfile)?;
+    fs::write(
+        dir.join(".dockerignore"),
+        include_str!("../templates/dockerignore.in"),
+    )?;
+    fs::write(dir.join("compose.yaml"), compose)?;
+    if postgres {
+        fs::create_dir(dir.join("docker"))?;
+        fs::write(
+            dir.join("docker/init.sql"),
+            include_str!("../templates/init.sql.in"),
+        )?;
+    }
     Ok(())
 }

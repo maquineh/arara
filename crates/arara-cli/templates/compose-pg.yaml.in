@@ -1,0 +1,3 @@
+      ARARA_POSTGRES_URL: "host=/var/run/postgresql user=arara dbname=arara password=${PG_APP_PASSWORD:?defina PG_APP_PASSWORD} sslmode=disable"
+    volumes:
+      - pg-socket:/var/run/postgresql:ro

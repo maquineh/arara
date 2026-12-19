@@ -1,4 +1,29 @@
-# Validação do Arara 0.5.0
+# Validação do Arara 0.6.0
+
+**186 testes Rust distintos passaram** com Rust 1.98 em Linux. O total considera uma única execução de cada teste, mesmo quando repetido com outra configuração. As 18 integrações com Oracle real ainda dependem de Oracle Client e uma instância de testes.
+
+| Execução | Aprovações | Cobertura |
+| --- | ---: | --- |
+| Workspace com todas as features | 161 | Framework, ORM, geradores, supervisor de desenvolvimento, DI, isolamento de escopos, conexões WebSocket e SSE |
+| PostgreSQL 17.12 com TLS 1.3 | 20 | Inclui migração de schemas independentes com o mesmo modelo |
+| Redis 7.4.8 | 2 | Cache e 64 solicitações concorrentes de dois clientes para uma cota de oito |
+| RabbitMQ 4.0.5 | 1 | ACK, confirmação de publicação, retries, falhas e reentrega. Também repetido com TLS |
+| Descoberta OIDC | 1 | Metadados de Google, GitLab.com e dos dois ambientes do gov.br |
+| Docker Compose 5.8.1 | 1 | Configuração dos projetos PostgreSQL e Oracle, incluindo o perfil de jobs |
+
+## Aplicações geradas e testes adicionais
+
+A instalação local da CLI e a geração de três recursos foram repetidas para os dois drivers. Ambos os projetos passaram em formatação, Clippy e compilação da API e do exemplo de jobs. O exemplo de controllers respondeu às requisições com os dois valores de nome esperados. O supervisor detectou um erro de compilação, manteve a versão anterior e aplicou a correção no próximo build. O teste de encerramento do supervisor rodou em Linux.
+
+O [roteiro de integração](testes-api.md) usou PostgreSQL, Redis e Keycloak 26.4.2 descartáveis. A aplicação passou nas 48 verificações do contrato da v0.5 e em 37 verificações adicionais com duas réplicas. O mesmo usuário consultou produtos de ID igual em schemas diferentes. Atualizar o primeiro preservou o cache do segundo. A cota foi compartilhada entre as réplicas. A indisponibilidade do Redis com limite obrigatório devolveu 503.
+
+Duas conexões WebSocket e duas SSE receberam, cada uma, os três eventos de gravação do tenant autorizado. Foram verificadas também a recusa de outra origem, a expiração, a impossibilidade de reutilizar o ticket e a ausência de eventos do outro tenant. No Chromium, a demonstração de tempo real atualizou o contador e respondeu ao eco. O Swagger UI carregou apenas recursos locais e devolveu 200 na consulta com Bearer. A especificação da API gerada passou na validação do schema OpenAPI 3.0.
+
+O ambiente não tinha daemon Docker. A validação do Compose não incluiu a construção ou execução das imagens, nem o socket Unix compartilhado do PostgreSQL. O script de inicialização e o acesso com a conta da aplicação foram exercitados via TCP local. Não houve teste com Oracle real, Redis via TLS ou Windows. O [hub de eventos](realtime.md) permanece local ao processo.
+
+Para repetir, consulte os comandos de [Compose](docker.md), [RabbitMQ](jobs.md), [limite distribuído](rate-limit.md), [Redis](redis.md), [API gerada](testes-api.md) e as seções de verificação local e integração ao final desta página.
+
+## Histórico da v0.5.0
 
 | Execução | Resultado |
 | --- | --- |

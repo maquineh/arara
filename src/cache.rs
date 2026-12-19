@@ -128,7 +128,7 @@ impl RedisCache {
         })))
     }
 
-    async fn connection(&self) -> Result<ConnectionManager> {
+    pub(crate) async fn connection(&self) -> Result<ConnectionManager> {
         let manager = self
             .0
             .connection

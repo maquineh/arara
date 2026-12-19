@@ -1,6 +1,7 @@
 //! Arara. Rotas estilo Sinatra, filtros Tower, sessões OpenID Connect e bancos opcionais.
 #![forbid(unsafe_code)]
 mod app;
+mod di;
 pub use app::App;
 pub use axum;
 pub use axum::{
@@ -8,6 +9,7 @@ pub use axum::{
     extract::{Form, Path, Query, State},
     response::{Html, IntoResponse, Redirect},
 };
+pub use di::{Controller, Inject};
 pub use tokio;
 
 #[cfg(feature = "auth")]
@@ -21,8 +23,16 @@ pub use arara_orm as orm;
 pub mod cache;
 #[cfg(feature = "crud")]
 pub mod crud;
+#[cfg(feature = "jobs")]
+pub mod jobs;
 #[cfg(feature = "keycloak")]
 pub mod keycloak;
 #[cfg(feature = "swagger")]
 pub mod openapi;
+#[cfg(feature = "redis")]
+pub mod rate_limit;
+#[cfg(feature = "realtime")]
+pub mod realtime;
+#[cfg(feature = "crud")]
+pub mod tenant;
 pub mod validation;

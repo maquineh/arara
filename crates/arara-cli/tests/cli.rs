@@ -59,7 +59,7 @@ fn new_selects_provider_and_never_replaces_an_existing_project() {
     let app = tmp.app();
     cli(&tmp.0, &["new", "loja"], false);
     let manifest = fs::read_to_string(app.join("Cargo.toml")).unwrap();
-    assert!(manifest.contains("tag = \"v0.5.0\""));
+    assert!(manifest.contains("tag = \"v0.6.0\""));
     assert!(manifest.contains("[\"crud\", \"oracle\"]"));
     assert!(
         fs::read_to_string(app.join("src/main.rs"))

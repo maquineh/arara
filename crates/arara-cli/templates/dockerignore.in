@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/*.rs
+!src/**/*.rs
+!examples/jobs.rs
+**/.env*
+**/*.key
+**/*.pem
+**/*.p12
+**/target/
+**/.git/

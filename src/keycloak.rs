@@ -62,6 +62,8 @@ struct Keys {
 pub struct Principal {
     pub sub: String,
     pub issuer: String,
+    /// Expiração do access token em segundos desde a época Unix.
+    pub expires_at: u64,
     client_roles: HashSet<String>,
     realm_roles: HashSet<String>,
 }
@@ -242,6 +244,7 @@ impl Keycloak {
         }
         Ok(Principal {
             issuer: claims.iss,
+            expires_at: claims.exp,
             sub: claims.sub,
             realm_roles: claims.realm_access.roles,
             client_roles: claims

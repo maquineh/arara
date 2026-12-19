@@ -13,7 +13,17 @@ use crate::{
 use serde::{Serialize, de::DeserializeOwned};
 use std::{env, future::Future, net::SocketAddr, pin::Pin};
 
+use crate::{
+    rate_limit::RateLimiter,
+    realtime::EventHub,
+    tenant::{Tenant, Tenants},
+};
+use std::sync::Arc;
+mod access;
 mod routes;
+mod service;
+use access::Runtime;
+pub use service::CrudService;
 
 /// Contrato do modelo. Campos de controle como `id` ficam fora do DTO.
 pub trait Crud: Model + Serialize {
@@ -27,12 +37,20 @@ type Migration<'a> = Pin<Box<dyn Future<Output = orm::Result<Plan>> + Send + 'a>
 
 struct Registration {
     spec: Resource,
-    router: fn() -> Router,
-    migration: fn(&Database, bool) -> Migration<'_>,
+    router: fn(Arc<Runtime>) -> Router,
+    migration: for<'a> fn(&'a Database, &'a Tenant, bool) -> Migration<'a>,
 }
 
-fn migration<M: Model>(db: &Database, apply: bool) -> Migration<'_> {
+fn migration<'a, M: Model>(db: &'a Database, tenant: &'a Tenant, apply: bool) -> Migration<'a> {
     Box::pin(async move {
+        if let Some(schema) = tenant.schema() {
+            let db = db.schema(schema)?;
+            return if apply {
+                db.auto_migrate::<M>().await
+            } else {
+                db.plan_migration::<M>().await
+            };
+        }
         if apply {
             db.auto_migrate::<M>().await
         } else {
@@ -41,11 +59,30 @@ fn migration<M: Model>(db: &Database, apply: bool) -> Migration<'_> {
     })
 }
 
+/// Opções para integrar o CRUD em uma aplicação existente.
+#[derive(Default)]
+pub struct Options {
+    pub tenants: Tenants,
+    pub limiter: Option<RateLimiter>,
+    pub hub: EventHub,
+}
+
+impl Options {
+    pub fn from_env() -> Result<Self> {
+        Ok(Self {
+            tenants: Tenants::from_env()?,
+            limiter: RateLimiter::from_env()?,
+            hub: EventHub::from_env()?,
+        })
+    }
+}
+
 /// Registro de recursos da aplicação. O título também separa as chaves de cache.
 #[must_use]
 pub struct Application {
     title: String,
     resources: Vec<Registration>,
+    base: App,
 }
 
 impl Application {
@@ -53,14 +90,23 @@ impl Application {
         Self {
             title: title.into(),
             resources: vec![],
+            base: App::new(),
         }
+    }
+
+    /// Reutiliza serviços e rotas personalizadas com os comandos de CLI.
+    /// Proteja os controllers próprios explicitamente. Os papéis de recurso se
+    /// aplicam somente aos endpoints que o Arara registra em `resource`.
+    pub fn with_app(mut self, app: App) -> Self {
+        self.base = app;
+        self
     }
 
     /// Registra as cinco operações, a descrição OpenAPI e a migration de um modelo.
     pub fn resource<M: Crud>(mut self) -> Self {
         self.resources.push(Registration {
             spec: M::RESOURCE,
-            router: routes::router::<M>,
+            router: routes::controller::<M>,
             migration: migration::<M>,
         });
         self
@@ -68,24 +114,53 @@ impl Application {
 
     /// Integra um CRUD protegido a outras rotas e filtros do framework.
     pub fn into_app(self, db: Database, auth: Keycloak, cache: Option<RedisCache>) -> App {
-        self.assemble(db, Some(auth), cache)
+        self.into_app_with(db, auth, cache, Options::default())
     }
 
-    fn assemble(self, db: Database, auth: Option<Keycloak>, cache: Option<RedisCache>) -> App {
-        let mut app = App::new().orm(db);
+    /// Integra schema por tenant, cotas e eventos a uma aplicação própria.
+    pub fn into_app_with(
+        self,
+        db: Database,
+        auth: Keycloak,
+        cache: Option<RedisCache>,
+        options: Options,
+    ) -> App {
+        self.assemble(db, Some(auth), cache, options)
+    }
+
+    fn assemble(
+        self,
+        db: Database,
+        auth: Option<Keycloak>,
+        cache: Option<RedisCache>,
+        options: Options,
+    ) -> App {
+        let mut app = self.base.service(options.hub.clone());
+        if !options.tenants.enabled() {
+            app = app.orm(db.clone());
+        }
         let mut specs = vec![];
+        let runtime = Arc::new(Runtime {
+            title: self.title,
+            db,
+            auth,
+            cache,
+            tenants: options.tenants,
+            limiter: options.limiter,
+            hub: options.hub,
+            tickets: Default::default(),
+        });
         for registration in self.resources {
-            let router = routes::protect(
-                (registration.router)(),
-                &self.title,
-                registration.spec.path,
-                auth.clone(),
-                cache.clone(),
-            );
-            app = app.merge(router);
+            app = app.merge((registration.router)(runtime.clone()));
             specs.push(registration.spec);
         }
-        app.merge(openapi::router(&self.title, &specs, auth.is_some()))
+        app.merge(openapi::crud_router(
+            &runtime.title,
+            &specs,
+            runtime.auth.is_some(),
+            runtime.tenants.enabled(),
+            runtime.limiter.is_some(),
+        ))
     }
 
     /// Executa `plan`, `migrate` ou `serve`. Sem argumento, inicia o serviço.
@@ -97,20 +172,27 @@ impl Application {
             return Err("use cargo run -- plan, migrate ou serve".into());
         }
         let mut pending = false;
-        for item in &self.resources {
-            let plan = (item.migration)(&db, command == "migrate").await?;
-            if command == "serve" {
-                if !plan.is_empty() {
-                    return Err(format!(
-                        "migration pendente em {}. Execute plan e migrate",
-                        plan.table
-                    )
-                    .into());
-                }
-            } else {
-                pending |= !plan.is_empty();
-                for statement in plan.statements {
-                    println!("{statement};");
+        let tenants = Tenants::from_env()?;
+        let mut targets: Vec<_> = tenants.iter().cloned().collect();
+        if targets.is_empty() {
+            targets.push(Tenant::single());
+        }
+        for tenant in targets {
+            for item in &self.resources {
+                let plan = (item.migration)(&db, &tenant, command == "migrate").await?;
+                if command == "serve" {
+                    if !plan.is_empty() {
+                        return Err(format!(
+                            "migration pendente em {}. Execute plan e migrate",
+                            plan.table
+                        )
+                        .into());
+                    }
+                } else {
+                    pending |= !plan.is_empty();
+                    for statement in plan.statements {
+                        println!("{statement};");
+                    }
                 }
             }
         }
@@ -128,13 +210,21 @@ impl Application {
         };
         let dev = env::var_os("ARARA_DEV_NO_AUTH");
         let auth = if local_mode(bind, dev.as_deref())? {
+            if tenants.enabled() {
+                return Err("ARARA_TENANTS exige autenticação Keycloak".into());
+            }
             eprintln!("Modo de desenvolvimento local. As rotas estão sem autenticação.");
             None
         } else {
             Some(Keycloak::from_env()?)
         };
         let cache = RedisCache::from_env().await?;
-        let app = self.assemble(db, auth, cache);
+        let options = Options {
+            tenants,
+            limiter: RateLimiter::from_env()?,
+            hub: EventHub::from_env()?,
+        };
+        let app = self.assemble(db, auth, cache, options);
         let listener = tokio::net::TcpListener::bind(bind).await?;
         println!("Swagger UI em http://{}/docs", listener.local_addr()?);
         axum::serve(listener, app.into_router()).await?;

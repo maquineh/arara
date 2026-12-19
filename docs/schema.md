@@ -49,7 +49,7 @@ Ao usar o framework, troque `arara_orm` por `arara::orm` e inclua `crate_path = 
 - O identificador tem até 63 bytes, começa por uma letra ASCII e usa apenas letras, algarismos e sublinhado. Modelos que declaram tabela com esquema fixo são rejeitados dentro de `Schema`. Confira os limites da versão do banco.
 - Operações de modelo, JOINs, lotes, preloads, cascatas e savepoints herdam o escopo. Subconsultas precisam ser construídas com o mesmo executor.
 - SQL manual em `Executor::run` é enviado sem reescrita. Use privilégios mínimos na conexão e controles de acesso do próprio banco para restrições adicionais. Quando cada locatário exige credenciais próprias, configure pools separados.
-- Faça o provisionamento e as migrations fora das requisições. `Schema` não cria schemas, usuários, permissões ou tabelas. Para o AutoMigrate use `Database` com modelos de nomes explícitos. Para migrations versionadas escolha scripts de implantação e históricos adequados ao esquema.
+- Faça o provisionamento e as migrations fora das requisições. O ORM não cria schemas, usuários ou permissões. Após provisionar os schemas, `db.schema("loja_a")?.plan_migration::<Pedido>().await?` consulta o catálogo e `auto_migrate::<Pedido>()` aplica o DDL aditivo no mesmo escopo. Use modelos sem prefixo. Veja o [guia de multi-tenancy](tenants.md). Para migrations versionadas escolha scripts de implantação e históricos adequados ao esquema.
 
 ## Página de resultados
 

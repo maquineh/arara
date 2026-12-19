@@ -244,7 +244,82 @@ async fn ui() -> impl IntoResponse {
 /// Sirva na raiz com `App::merge`. Expõe `/docs` e `/openapi.json`.
 /// O roteador só registra a documentação, sem interferir nas rotas da API.
 pub fn router(title: &str, resources: &[Resource], protected: bool) -> Router {
-    let spec = document(title, resources, protected);
+    serve(document(title, resources, protected))
+}
+
+#[cfg(feature = "crud")]
+pub(crate) fn crud_router(
+    title: &str,
+    resources: &[Resource],
+    protected: bool,
+    tenants: bool,
+    limited: bool,
+) -> Router {
+    serve(crud_document(title, resources, protected, tenants, limited))
+}
+
+/// Contrato do serviço gerado, incluindo tickets, SSE, WebSocket e cotas.
+#[cfg(feature = "crud")]
+pub fn crud_document(
+    title: &str,
+    resources: &[Resource],
+    protected: bool,
+    tenants: bool,
+    limited: bool,
+) -> Value {
+    let mut spec = document(title, resources, protected);
+    for resource in resources {
+        let path = resource.path;
+        let parameters = json!({"name":"X-Tenant-ID","in":"header","required":true,
+            "description":"Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "schema":{"type":"string","maxLength":63}});
+        let mut ticket = operation(resource, Action::List, protected);
+        ticket.as_object_mut().unwrap().remove("parameters");
+        ticket["operationId"] = json!(format!("ticket{}", resource.name));
+        ticket["summary"] = json!("Emitir ticket de uso único para SSE ou WebSocket");
+        ticket["responses"]["200"] = json!({"description":"Ticket local válido por até 30 segundos",
+            "content":{"application/json":{"schema":{"type":"object","required":["ticket","expires_in"],
+            "properties":{"ticket":{"type":"string"},"expires_in":{"type":"integer","maximum":30}}}}}});
+        let mut stream = operation(resource, Action::List, protected);
+        stream.as_object_mut().unwrap().remove("parameters");
+        stream["operationId"] = json!(format!("events{}", resource.name));
+        stream["summary"] = json!("Assinar eventos de gravação via SSE");
+        stream["responses"]["200"] = json!({"description":"Fluxo de eventos de invalidação",
+            "content":{"text/event-stream":{"schema":{"type":"string"}}}});
+        stream["x-websocket"] = json!(format!("{path}/ws"));
+        let ticket_path = format!("{path}/stream-ticket");
+        let events_path = format!("{path}/events");
+        spec["paths"][&ticket_path] = json!({"post":ticket});
+        spec["paths"][&events_path] = json!({"get":stream});
+        for route in [
+            path.to_owned(),
+            format!("{path}/{{id}}"),
+            ticket_path,
+            events_path,
+        ] {
+            for op in spec["paths"][&route].as_object_mut().unwrap().values_mut() {
+                if tenants {
+                    if op.get("parameters").is_none() {
+                        op["parameters"] = json!([]);
+                    }
+                    op["parameters"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(parameters.clone());
+                }
+                if limited {
+                    op["responses"]["429"] =
+                        response("Cota esgotada. Consulte Retry-After", "Arara.Error");
+                    op["responses"]["503"] =
+                        response("Serviço de autorização ou cota indisponível", "Arara.Error");
+                }
+            }
+        }
+    }
+    spec
+}
+
+fn serve(spec: Value) -> Router {
     Router::new()
         .route(
             "/openapi.json",
@@ -306,6 +381,28 @@ mod tests {
             },
         ],
     };
+
+    #[cfg(feature = "crud")]
+    #[test]
+    fn generated_contract_advertises_scopes_and_streams() {
+        let doc = crud_document("loja", &[CLIENT], true, true, true);
+        let ops = &doc["paths"];
+        let ticket = &ops["/clientes/stream-ticket"]["post"];
+        assert_eq!(ticket["x-keycloak-role"], "clientes:read");
+        assert_eq!(ticket["parameters"][0]["name"], "X-Tenant-ID");
+        assert_eq!(ticket["parameters"][0]["required"], true);
+        assert!(ticket["responses"].get("429").is_some());
+        assert_eq!(
+            ops["/clientes/events"]["get"]["x-websocket"],
+            "/clientes/ws"
+        );
+        let disabled = crud_document("loja", &[CLIENT], false, false, false);
+        assert!(
+            disabled["paths"]["/clientes/events"]["get"]
+                .get("parameters")
+                .is_none()
+        );
+    }
 
     #[test]
     fn dto_and_output_match_crud() {

@@ -1,0 +1,18 @@
+```sh
+(
+  set -eC
+  umask 077
+  {
+    echo 'ARARA_KEYCLOAK_ISSUER=https://id.example.org/realms/arara'
+    for key in PG_ADMIN_PASSWORD PG_APP_PASSWORD REDIS_PASSWORD RABBITMQ_PASSWORD; do
+      secret=$(openssl rand -hex 32)
+      printf '%s=%s\n' "$key" "$secret"
+    done
+  } > .env
+)
+```
+
+O banco PostgreSQL local atende pelo socket Unix compartilhado, sem porta TCP.
+O script `docker/init.sql` cria a conta da aplicação no primeiro início. Se
+ativar `ARARA_TENANTS`, crie os schemas explicitamente com essa conta como
+proprietária antes de aplicar migrations.

@@ -1,0 +1,19 @@
+
+  postgres:
+    image: postgres:17-bookworm
+    # O socket local atende o provider sem abrir PostgreSQL na rede.
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_DB: arara
+      POSTGRES_PASSWORD: "${PG_ADMIN_PASSWORD:?defina PG_ADMIN_PASSWORD}"
+      POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256"
+      PG_APP_PASSWORD: "${PG_APP_PASSWORD:?defina PG_APP_PASSWORD}"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qx postgres /proc/1/comm && PGPASSWORD=\"$$PG_APP_PASSWORD\" psql -h /var/run/postgresql -U arara -d arara -c 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - pg-socket:/var/run/postgresql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/01-arara.sql:ro

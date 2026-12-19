@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arara • Tempo real</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<main>
+  <header><strong>Arara</strong><span>Ambiente local</span></header>
+  <h1>Eventos em tempo real</h1>
+  <p>O servidor envia o mesmo contador por dois canais a cada segundo.</p>
+  <div class="channels">
+    <article id="ws"><h2>WebSocket</h2><output>—</output><small>Conectando</small></article>
+    <article id="sse"><h2>Server-Sent Events</h2><output>—</output><small>Conectando</small></article>
+  </div>
+  <form>
+    <h2>Teste de eco</h2>
+    <label for="msg">Envie um texto por WebSocket para conferir a resposta do servidor.</label>
+    <div class="controls"><input id="msg" required maxlength="200" value="Olá, Arara!"><button disabled>Enviar</button></div>
+    <p>Resposta <output id="reply" aria-live="polite">—</output></p>
+  </form>
+</main>
+</body>
+</html>

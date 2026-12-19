@@ -42,3 +42,20 @@ O [teste HTTP](../tests/cli_e2e.py) executa `plan` e `migrate`. Confere o bloque
 | Desenvolvimento local sem autenticação | Contrato sem Bearer, validação de e-mail e cache desativado |
 
 A variante Oracle pode ser gerada com `--db oracle`. O executável compilou no mesmo ambiente. Para validar o banco real, use Oracle Client e um esquema descartável nos termos do [roteiro Oracle](oracle-orm.md).
+
+## Duas réplicas, dois tenants e quatro conexões de eventos
+
+Para incluir os testes da v0.6, use a aplicação PostgreSQL compilada acima. Comece com outro banco descartável vazio. Instale `aiohttp` 3.x em um ambiente Python isolado e crie dois schemas vazios com o usuário de testes como proprietário.
+
+```sql
+CREATE SCHEMA loja_a;
+CREATE SCHEMA loja_b;
+```
+
+Substitua a chamada anterior ao script do Keycloak por esta, preservando as variáveis do banco, do Redis e da distribuição do servidor.
+
+```sh
+ARARA_CLI_E2E=1 ARARA_TENANT_E2E=1 python3 tests/keycloak_e2e.py "$work/target/debug/loja"
+```
+
+A execução inclui o contrato original, o [teste com dois processos](../tests/tenant_e2e.py) e o [teste dos canais protegidos](../tests/streams_e2e.py). O leitor só tem acesso ao tenant `acme`. O editor tem acesso a `acme` e `bravo`. O teste compara cache e registros com IDs idênticos, tenta trocar o tenant sem permissão e esgota uma cota usando duas réplicas. Na etapa de eventos, usa duas conexões por protocolo, uma com Bearer e outra com ticket, e verifica que nenhuma delas recebe uma alteração feita pelo mesmo usuário em outro tenant.

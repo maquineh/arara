@@ -1,0 +1,18 @@
+      ARARA_ORACLE_DSN: "${ARARA_ORACLE_DSN:?informe um serviço externo TCPS}"
+      ARARA_ORACLE_USER: "${ARARA_ORACLE_USER:?informe ARARA_ORACLE_USER}"
+      ARARA_ORACLE_PASSWORD: "${ARARA_ORACLE_PASSWORD:?informe ARARA_ORACLE_PASSWORD}"
+      LD_LIBRARY_PATH: /opt/oracle/instantclient
+      TNS_ADMIN: /opt/oracle/network
+    volumes:
+      - type: bind
+        source: "${OCI_DIR:?informe a pasta local do Instant Client para Linux}"
+        target: /opt/oracle/instantclient
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ORA_NET_DIR:?informe a pasta local do Oracle Net}"
+        target: /opt/oracle/network
+        read_only: true
+        bind:
+          create_host_path: false
