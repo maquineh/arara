@@ -1,38 +1,37 @@
-# Validação do Arara 0.3.0
+# Validação do Arara 0.4.0
 
-| Verificação | Resultado |
+| Execução | Resultado |
 | --- | --- |
-| Workspace completo com todas as features | 80 testes locais passaram |
-| PostgreSQL 17.12 com TLS 1.3 | 12 testes de integração passaram |
-| Oracle | 11 testes de integração aguardam cliente e servidor |
-| Descoberta OIDC pública | A descoberta dos quatro emissores em uma única execução não completou com os tempos de espera padrão |
+| Workspace completo com todas as features | 108 testes locais passaram |
+| PostgreSQL 17.12 com TLS 1.3 | 19 testes de integração passaram |
+| Descoberta OIDC com limites configurados | 1 teste externo passou |
+| Oracle real | 18 testes pendentes |
 
-Os 92 testes aprovados incluem os 63 do pacote independente. A verificação de formatação, o Clippy e a geração da documentação passaram sem avisos.
+O total de **128 testes aprovados** inclui os 97 testes do pacote independente. A formatação, o Clippy e a documentação foram verificados. O contrato HTTP da versão anterior continua testando a integração das rotas com o ORM e o banco real.
 
-A [integração HTTP da v0.3](../tests/orm_v3.rs) exerceu os cinco recursos com o roteador Arara e PostgreSQL real. Uma entrada inválida no segundo lote retornou 422 e desfez as gravações do primeiro lote. O DELETE lógico ocultou o filho e o neto do resultado. A restauração trouxe os dois de volta. A [API de estoque](api-orm.md) preservou a verificação de rollback por referência duplicada.
+A primeira tentativa de descobrir os emissores com os limites padrão não completou na conexão ao GitLab.com. A nova opção de tempo de espera permitiu concluir a descoberta com 15 segundos para conectar e 30 segundos por chamada, sem alterar os padrões de 4 e 8 segundos. O teste conferiu os metadados públicos e as chaves de Google, GitLab.com e dos ambientes de homologação e produção do gov.br. Não houve login ou vínculo com contas reais.
 
-Os testes locais de autenticação e os de identidade no PostgreSQL passaram. A checagem opcional `discovery_live` encontrou falhas intermitentes em chamadas de rede. Uma consulta separada obteve os documentos e as chaves públicas de Google, GitLab.com e gov.br em homologação e produção. Em uma cópia de diagnóstico separada, elevar os limites de conexão e requisição de 4 e 8 segundos para 15 e 30 segundos permitiu completar a checagem dos quatro emissores em 20,64 segundos. Esse teste adicional não entra no total. O pacote preserva o código de autenticação e os limites da v0.2. Nenhuma conta real foi autenticada.
+## Cobertura da v0.4
 
-## O que foi verificado
-
-| Área | Evidência |
+| Recurso | Validação |
 | --- | --- |
-| [AutoMigrate](../crates/arara-orm/tests/automigrate.rs) | A prévia não criou a tabela. Duas chamadas concorrentes somaram um único ALTER com duas colunas opcionais. Repetir a operação devolveu plano vazio. Uma coluna incompatível bloqueou a alteração |
-| [Exclusão lógica e hooks](../crates/arara-orm/tests/lifecycle.rs) | A consulta comum ocultou a linha marcada. A restauração preservou o ID. Falhas em callbacks posteriores ao INSERT, UPDATE e DELETE desfizeram a escrita |
-| [Operações em lote](../crates/arara-orm/tests/batch.rs) | Uma falha em grupo posterior desfez os grupos anteriores. As chaves geradas foram associadas aos modelos correspondentes. A tentativa de confirmar uma transação invalidada foi recusada |
-| [Preload aninhado](../crates/arara-orm/tests/nested.rs) | Um executor simulado contou consultas para até 1.801 chaves de origem e testou relações com quatro níveis, ramos, destino compartilhado e tabela de ligação com exclusão lógica |
-| [Catálogo executável](catalogo.md) | A primeira prévia listou três comandos. Após `up`, a prévia ficou vazia. Duas execuções de `demo` verificaram a visibilidade dos descendentes após excluir e restaurar. As três tabelas terminaram vazias |
-| [Contrato original](../crates/arara-orm/tests/contract.rs) | IDs gerados, valores opcionais, decimais, quatro formas de relacionamento, bloqueio de linha, commit, rollback e descarte de transação |
+| [JOINs](../crates/arara-orm/tests/joins.rs) | LEFT JOIN preservou a origem sem destino ativo. A subconsulta IN manteve os parâmetros em ordem |
+| [Savepoints](../crates/arara-orm/tests/savepoints.rs) | Recuperação de conflito de unicidade, veto do hook durante um lote, rollback no nível mais interno, cancelamento e rollback da raiz |
+| [Cascata](../crates/arara-orm/tests/cascade.rs) | Cinco tabelas com chaves estrangeiras e unicidade. Conferidos o ID gerado, a propriedade dos filhos, a preservação de itens omitidos e o rollback por falha |
+| [UUID e JSON](../crates/arara-orm/tests/types.rs) | Relações e consultas com UUID, JSONB, distinção entre SQL NULL e JSON null e ida e volta de valores em lote |
+| [Schemas e paginação](../crates/arara-orm/tests/schema_page.rs) | Dois schemas com chaves iguais e conteúdo diferente. Preload, JOIN, paginação, exclusão lógica, savepoint e recusa de subconsulta entre schemas |
+| [Gerador](gerador.md) | Leitura de catálogo real, mapeamento da coluna `type` e compilação da saída como biblioteca independente e via Arara Web |
+| [Telemetria](telemetria.md) | Dois eventos para duas leituras, dentro e fora de transação. Validados os contadores e a ausência do SQL e dos parâmetros. Um consumidor externo também exportou o histograma de duração e o contador de linhas |
 
-### Atualização da v0.2
+A suíte existente continua cobrindo o contrato original de CRUD, as migrations versionadas, o AutoMigrate, a exclusão lógica, os hooks, as escritas em lote e os preloads aninhados. O exemplo de catálogo passou duas vezes e a consulta de verificação confirmou que as três tabelas estavam vazias no final.
 
-Em um PostgreSQL descartável, a CLI da v0.2 criou a tabela `livros` e seu índice. Inserimos um livro antes da atualização. Um programa Rust externo com a v0.3 reconheceu o modelo antigo sem DDL e calculou somente `ALTER TABLE livros ADD COLUMN removido_em TIMESTAMP(6)` para o novo modelo. A aplicação preservou o registro e sua chave. O teste excluiu logicamente e restaurou o livro, verificou o plano vazio e confirmou que a CLI v0.3 reconheceu os dois checksums anteriores. A execução de `up` não reaplicou versões.
+Um consumidor externo compilou os exemplos dos guias de schema, cascata, JOINs, tipos e savepoints. O exemplo de schema consultou um pedido aberto e verificou que, após a aprovação, a contagem de abertos passou de um a zero.
 
-Em outro esquema temporário, a CLI aplicou as duas migrations, repetiu `up` sem alterações, executou o CRUD de livros e reverteu as versões com duas chamadas `down 1`.
+## Limites
 
-### Limites de validação
+O driver Oracle compilou com a feature isolada e em conjunto com PostgreSQL. Os testes locais verificaram geração de SQL, metadados simulados, conversão dos tipos e comportamento do executor. Sem Oracle Client e instância de teste neste ambiente, a execução de DDL e DML no Oracle ainda requer [homologação](oracle-orm.md). Para o teste de schema Oracle, configure um usuário de testes com nome SQL simples e permissão para criar objetos no próprio schema. A verificação com dois schemas distintos foi executada somente no PostgreSQL.
 
-O compilador, o Clippy, os testes de SQL e os testes de mapeamento verificaram o código Oracle sem conexão com servidor. Não havia Oracle Client nem instância configurada para homologação. Verifique [a leitura com DUAL](oracle-orm.md) e rode os testes de integração em esquema descartável antes de usar em produção. Nenhum teste mediu desempenho sob carga.
+A telemetria é opcional e os resultados não são um benchmark. O teste de PostgreSQL requer um banco descartável com permissão para criar schemas, permissão de DDL no schema `public` e `public` como schema padrão.
 
 ## Repetir a verificação local
 
@@ -59,5 +58,5 @@ ARARA_ORM_TEST=1 ARARA_TEST_ACCOUNTS=1 cargo test --locked --workspace --all-fea
 Para executar apenas o ORM, substitua `--workspace` por `-p arara-orm`. Esse subconjunto dispensa o esquema de identidades. A descoberta OIDC usa internet e é independente dos bancos.
 
 ```sh
-cargo test --locked -p arara --all-features --lib discovery_live -- --ignored --nocapture
+ARARA_OIDC_CONNECT_MS=15000 ARARA_OIDC_REQUEST_MS=30000 cargo test --locked -p arara --all-features --lib discovery_live -- --ignored --nocapture
 ```

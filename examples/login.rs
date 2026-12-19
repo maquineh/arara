@@ -43,17 +43,23 @@ async fn configured(origin: &str) -> Result<Auth> {
         _ => return Err("ARARA_STORE inválido ou feature do banco ausente".into()),
     };
     if enabled("GOOGLE") {
-        builder = builder.provider(Provider::google(
-            &required("GOOGLE_CLIENT_ID")?,
-            &required("GOOGLE_CLIENT_SECRET")?,
-        ));
+        builder = builder.provider(
+            Provider::google(
+                &required("GOOGLE_CLIENT_ID")?,
+                &required("GOOGLE_CLIENT_SECRET")?,
+            )
+            .http_timeouts_from_env()?,
+        );
     }
     if enabled("GITLAB") {
-        builder = builder.provider(Provider::gitlab(
-            &env::var("GITLAB_ISSUER").unwrap_or_else(|_| "https://gitlab.com".into()),
-            &required("GITLAB_CLIENT_ID")?,
-            &required("GITLAB_CLIENT_SECRET")?,
-        ));
+        builder = builder.provider(
+            Provider::gitlab(
+                &env::var("GITLAB_ISSUER").unwrap_or_else(|_| "https://gitlab.com".into()),
+                &required("GITLAB_CLIENT_ID")?,
+                &required("GITLAB_CLIENT_SECRET")?,
+            )
+            .http_timeouts_from_env()?,
+        );
     }
     if enabled("GOVBR") {
         let env = match env::var("GOVBR_ENV").as_deref().unwrap_or("homologacao") {
@@ -72,15 +78,18 @@ async fn configured(origin: &str) -> Result<Auth> {
         if let Ok(scopes) = env::var("GOVBR_SCOPES") {
             provider = provider.scopes(&scopes.split_ascii_whitespace().collect::<Vec<_>>());
         }
-        builder = builder.provider(provider);
+        builder = builder.provider(provider.http_timeouts_from_env()?);
     }
     if enabled("OIDC") {
-        builder = builder.provider(Provider::oidc(
-            "oidc",
-            &required("OIDC_ISSUER")?,
-            &required("OIDC_CLIENT_ID")?,
-            &required("OIDC_CLIENT_SECRET")?,
-        ));
+        builder = builder.provider(
+            Provider::oidc(
+                "oidc",
+                &required("OIDC_ISSUER")?,
+                &required("OIDC_CLIENT_ID")?,
+                &required("OIDC_CLIENT_SECRET")?,
+            )
+            .http_timeouts_from_env()?,
+        );
     }
     #[cfg(feature = "openid2")]
     if env::var_os("OPENID2_ENDPOINT").is_some() {

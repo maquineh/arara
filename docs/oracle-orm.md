@@ -13,7 +13,7 @@ cargo test --locked -p arara-orm --no-default-features --features oracle --lib o
 cargo test --locked -p arara-orm --no-default-features --features oracle --lib oracle_values_live -- --ignored
 ```
 
-A primeira linha verifica os mapeamentos locais. A segunda executa um único `SELECT` em `DUAL` e confere o retorno das oito famílias de tipos, inclusive Unicode, nulos e valores maiores que a precisão inteira de um `f64`. Ela dispensa privilégio para criar tabelas. A validação de CRUD e migrations requer outro teste em esquema descartável com DDL e quota.
+A primeira linha verifica os mapeamentos locais. A segunda executa um único `SELECT` em `DUAL` e confere o retorno das dez famílias de tipos, inclusive Unicode, nulos e valores maiores que a precisão inteira de um `f64`. Ela dispensa privilégio para criar tabelas. A validação de CRUD e migrations requer outro teste em esquema descartável com DDL e quota.
 
 ## Mapeamento
 
@@ -27,6 +27,8 @@ A primeira linha verifica os mapeamentos locais. A segunda executa um único `SE
 | `Decimal` | `NUMBER(p,s)` | Bind numérico por dígitos decimais. A leitura exige um valor representável por `rust_decimal`. |
 | `f64` | `BINARY_DOUBLE` | Rejeita NaN e infinito na entrada. |
 | `NaiveDateTime` | `TIMESTAMP(6)` | Sem fuso, com precisão de microssegundos. Aceita também leitura de `DATE`. |
+| [`Uuid`](tipos.md) | RAW(16) | Exige 16 bytes em ordem de rede |
+| [`Json`](tipos.md) | VARCHAR2(4000 BYTE) | Aceita objeto, array ou literal JSON null na raiz |
 | `Option<T>` | Coluna anulável do tipo correspondente | `None` produz um parâmetro NULL tipado. |
 
 O Oracle trata uma cadeia de comprimento zero como NULL. Para evitar perda silenciosa, o adaptador rejeita texto vazio e vetor de bytes vazio em binds. Use `None` para ausência e predicados de nulidade para consultas. As colunas devem respeitar os limites do serviço, do conjunto de caracteres e de `MAX_STRING_SIZE`. A API de valores binários usa RAW e não faz streaming de LOBs.

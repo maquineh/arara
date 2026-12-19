@@ -121,7 +121,7 @@ async fn trocar(
 
 ## Custo e limites
 
-- O modelo carregado como destino deve implementar `Clone`. Para as chaves use tipos correspondentes nas duas pontas, como `i64` e `Option<i64>`. As chaves suportadas são `i32`, `i64` e `String`. Para texto, os valores precisam ser idênticos byte a byte nas duas tabelas.
+- O modelo carregado como destino deve implementar `Clone`. Para as chaves use tipos correspondentes nas duas pontas, como `i64` e `Option<i64>`. As chaves suportadas são `i32`, `i64`, `String` e [`Uuid`](tipos.md). Para texto, os valores precisam ser idênticos byte a byte nas duas tabelas.
 - As consultas usam até 900 chaves distintas por lote. Para 1.801 chaves de origem, `has_many` executa três consultas. Uma lista vazia não envia SQL. `many_to_many` executa uma etapa para os vínculos e outra para os destinos distintos, sem consultar destinos quando não há vínculos.
 - As coleções ficam em memória. Pagine a consulta inicial e limite o volume de relações retornadas conforme o caso de uso. As funções respeitam as linhas visíveis ao executor. Um destino que deixa de estar visível entre as duas consultas não aparece na coleção.
 - Defina chaves estrangeiras, índices e unicidade nas migrations. Não há persistência automática em cascata, nem chave composta para o modelo pivô. Se duas entidades compartilham um identificador apenas dentro de cada locatário, use chaves globais e o isolamento do banco ou uma consulta explícita com os dois critérios.

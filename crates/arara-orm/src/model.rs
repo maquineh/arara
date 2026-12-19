@@ -1,4 +1,4 @@
-use crate::{Decimal, Error, NaiveDateTime, Result};
+use crate::{Decimal, Error, Json, NaiveDateTime, Result, Uuid};
 
 /// Metadados de uma coluna física. Os identificadores são validados antes de montar SQL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,9 @@ fields!(
     F64(f64),
     Decimal(Decimal),
     Timestamp(NaiveDateTime),
-    Bytes(Vec<u8>)
+    Bytes(Vec<u8>),
+    Uuid(Uuid),
+    Json(Json)
 );
 
 impl<T: Field> Field for Option<T> {
@@ -76,6 +78,16 @@ impl<T: Field> Field for Option<T> {
             Value::Null(k) if *k == T::KIND => Ok(None),
             _ => T::from_value(v).map(Some),
         }
+    }
+}
+impl From<&Uuid> for Value {
+    fn from(v: &Uuid) -> Self {
+        Self::Uuid(*v)
+    }
+}
+impl From<&Json> for Value {
+    fn from(v: &Json) -> Self {
+        Self::Json(v.clone())
     }
 }
 impl From<&str> for Value {

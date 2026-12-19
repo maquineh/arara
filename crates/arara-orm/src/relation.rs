@@ -10,15 +10,17 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 const BATCH: usize = 900;
 
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-enum Key {
+pub(crate) enum Key {
+    Uuid(crate::Uuid),
     I32(i32),
     I64(i64),
     Text(String),
 }
 
 impl Key {
-    fn bind(&self) -> Value {
+    pub(crate) fn bind(&self) -> Value {
         match self {
+            Self::Uuid(v) => Value::Uuid(*v),
             Self::I32(v) => Value::I32(*v),
             Self::I64(v) => Value::I64(*v),
             Self::Text(v) => Value::Text(v.clone()),
@@ -27,8 +29,8 @@ impl Key {
 }
 
 #[derive(Clone, Copy)]
-struct KeyColumn {
-    index: usize,
+pub(crate) struct KeyColumn {
+    pub(crate) index: usize,
     column: &'static Column,
 }
 
@@ -37,15 +39,15 @@ impl KeyColumn {
         let column = M::COLUMNS
             .get(index)
             .ok_or(Error::Relation("coluna de relação inexistente"))?;
-        if !matches!(column.kind, Kind::I32 | Kind::I64 | Kind::Text) {
+        if !matches!(column.kind, Kind::I32 | Kind::I64 | Kind::Text | Kind::Uuid) {
             return Err(Error::Relation(
-                "a relação exige uma chave i32, i64 ou String",
+                "a relação exige uma chave i32, i64, String ou Uuid",
             ));
         }
         Ok(Self { index, column })
     }
 
-    fn primary<M: Model>() -> Result<Self> {
+    pub(crate) fn primary<M: Model>() -> Result<Self> {
         let pk = Self::at::<M>(M::PRIMARY_KEY)?;
         if pk.column.nullable {
             return Err(Error::Relation("chave primária opcional"));
@@ -61,7 +63,7 @@ impl KeyColumn {
         Self::at::<M>(index)
     }
 
-    fn foreign<M: Model>(name: &str, primary: KeyColumn) -> Result<Self> {
+    pub(crate) fn foreign<M: Model>(name: &str, primary: KeyColumn) -> Result<Self> {
         let fk = Self::named::<M>(name)?;
         if fk.column.kind != primary.column.kind {
             return Err(Error::Relation(
@@ -73,6 +75,7 @@ impl KeyColumn {
 
     fn key(self, value: Value) -> Result<Option<Key>> {
         match (value, &self.column.kind) {
+            (Value::Uuid(v), Kind::Uuid) => Ok(Some(Key::Uuid(v))),
             (Value::I32(v), Kind::I32) => Ok(Some(Key::I32(v))),
             (Value::I64(v), Kind::I64) => Ok(Some(Key::I64(v))),
             (Value::Text(v), Kind::Text) => Ok(Some(Key::Text(v))),
@@ -90,7 +93,7 @@ impl KeyColumn {
         )
     }
 
-    fn required<M: Model>(self, row: &M) -> Result<Key> {
+    pub(crate) fn required<M: Model>(self, row: &M) -> Result<Key> {
         self.read(row)?
             .ok_or(Error::Relation("chave nula na relação"))
     }

@@ -6,6 +6,9 @@ use std::collections::HashSet;
 
 #[path = "batch.rs"]
 mod batch;
+#[path = "joins.rs"]
+mod joins;
+pub use joins::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scope {
@@ -49,6 +52,25 @@ enum Predicate {
     In(String, Vec<Value>),
 }
 
+/// Página numerada a partir de 1. Um conjunto vazio possui zero páginas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page<M> {
+    pub items: Vec<M>,
+    pub page: u64,
+    pub per_page: u64,
+    pub total: u64,
+    pub total_pages: u64,
+}
+
+impl<M> Page<M> {
+    pub fn has_next(&self) -> bool {
+        self.page < self.total_pages
+    }
+    pub fn has_previous(&self) -> bool {
+        self.page > 1 && self.total > 0
+    }
+}
+
 /// Os identificadores precisam constar no mapeamento do modelo. Filtros são
 /// combinados com AND. Um builder é consumido ao executar cada operação.
 #[must_use]
@@ -63,10 +85,21 @@ pub struct Query<'a, M: Model> {
     scope: Scope,
     preloads: Vec<Load<M>>,
 }
-fn identifier(name: &str) -> bool {
+pub(crate) fn identifier(name: &str) -> bool {
     name.len() <= 63
         && name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+pub(crate) fn table<M: Model>(db: &dyn Executor) -> Result<String> {
+    validate::<M>()?;
+    match db.schema_name() {
+        None => Ok(M::TABLE.to_owned()),
+        Some(schema) if identifier(schema) && !M::TABLE.contains('.') => {
+            Ok(format!("{schema}.{}", M::TABLE))
+        }
+        Some(_) => Err(Error::Invalid("schema inválido ou modelo já qualificado")),
+    }
 }
 
 pub(crate) fn validate<M: Model>() -> Result<&'static Column> {
@@ -76,7 +109,7 @@ pub(crate) fn validate<M: Model>() -> Result<&'static Column> {
     let pk = M::COLUMNS
         .get(M::PRIMARY_KEY)
         .ok_or(Error::Invalid("chave primária ausente"))?;
-    if pk.nullable || (M::GENERATED && pk.kind != Kind::I64) {
+    if pk.kind == Kind::Json || pk.nullable || (M::GENERATED && pk.kind != Kind::I64) {
         return Err(Error::Invalid("chave primária inválida"));
     }
     if let Some(index) = M::SOFT_DELETE
@@ -316,7 +349,7 @@ impl<'a, M: Model> Query<'a, M> {
         let mut params = vec![];
         let mut sql = format!(
             "SELECT {selection} FROM {}{}",
-            M::TABLE,
+            table::<M>(self.db)?,
             self.conditions(&mut params)?
         );
         let mut order = vec![];
@@ -437,6 +470,47 @@ impl<'a, M: Model> Query<'a, M> {
     }
     /// Conta os registros filtrados antes da paginação.
     pub async fn count(self) -> Result<i64> {
+        self.total_matching().await
+    }
+    /// Conta e busca uma página. A ordenação inclui a chave primária para
+    /// desempate. O isolamento das duas leituras depende do executor.
+    pub async fn paginate(mut self, page: u64, per_page: u64) -> Result<Page<M>> {
+        self.set_page(page, per_page)?;
+        let total = u64::try_from(self.total_matching().await?).map_err(|_| Error::Decode)?;
+        let items = if self.offset >= total {
+            Vec::new()
+        } else {
+            self.find().await?
+        };
+        Ok(Page {
+            items,
+            page,
+            per_page,
+            total,
+            total_pages: total.div_ceil(per_page),
+        })
+    }
+
+    fn set_page(&mut self, page: u64, per_page: u64) -> Result<()> {
+        if page == 0 || !(1..=1000).contains(&per_page) {
+            return Err(Error::Invalid(
+                "página inicia em 1 e tamanho deve estar entre 1 e 1000",
+            ));
+        }
+        if self.limit.is_some() || self.offset != 0 || self.lock {
+            return Err(Error::Invalid(
+                "paginate não aceita limit, offset ou for_update",
+            ));
+        }
+        self.offset = (page - 1)
+            .checked_mul(per_page)
+            .filter(|&n| n <= i64::MAX as u64)
+            .ok_or(Error::Invalid("página fora da faixa"))?;
+        self.limit = Some(per_page);
+        Ok(())
+    }
+
+    async fn total_matching(&self) -> Result<i64> {
         validate::<M>()?;
         if self.lock {
             return Err(Error::Invalid("COUNT não bloqueia linhas"));
@@ -447,7 +521,7 @@ impl<'a, M: Model> Query<'a, M> {
         let mut params = vec![];
         let sql = format!(
             "SELECT COUNT(*) FROM {}{}",
-            M::TABLE,
+            table::<M>(self.db)?,
             self.conditions(&mut params)?
         );
         let out = self
@@ -503,15 +577,19 @@ impl<'a, M: Model> Query<'a, M> {
         }
         let mut sql = if cols.is_empty() {
             match self.db.dialect() {
-                Dialect::Postgres => format!("INSERT INTO {} DEFAULT VALUES", M::TABLE),
+                Dialect::Postgres => format!("INSERT INTO {} DEFAULT VALUES", table::<M>(self.db)?),
                 Dialect::Oracle => {
-                    format!("INSERT INTO {} ({}) VALUES (DEFAULT)", M::TABLE, pk.name)
+                    format!(
+                        "INSERT INTO {} ({}) VALUES (DEFAULT)",
+                        table::<M>(self.db)?,
+                        pk.name
+                    )
                 }
             }
         } else {
             format!(
                 "INSERT INTO {} ({}) VALUES ({})",
-                M::TABLE,
+                table::<M>(self.db)?,
                 cols.join(", "),
                 slots.join(", ")
             )
@@ -597,7 +675,7 @@ impl<'a, M: Model> Query<'a, M> {
         }
         let sql = format!(
             "UPDATE {} SET {}{}",
-            M::TABLE,
+            table::<M>(self.db)?,
             fields.join(", "),
             self.conditions(&mut params)?
         );
@@ -684,7 +762,11 @@ impl<'a, M: Model> Query<'a, M> {
         let (command, scope) = match (operation, M::SOFT_DELETE) {
             (Removal::Restore, None) => return Err(Error::Invalid("modelo sem soft_delete")),
             (Removal::Restore, Some(i)) => (
-                format!("UPDATE {} SET {} = NULL", M::TABLE, M::COLUMNS[i].name),
+                format!(
+                    "UPDATE {} SET {} = NULL",
+                    table::<M>(self.db)?,
+                    M::COLUMNS[i].name
+                ),
                 Scope::Deleted,
             ),
             (Removal::Delete, Some(i)) => {
@@ -698,11 +780,15 @@ impl<'a, M: Model> Query<'a, M> {
                     Dialect::Oracle => "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
                 };
                 (
-                    format!("UPDATE {} SET {} = {now}", M::TABLE, M::COLUMNS[i].name),
+                    format!(
+                        "UPDATE {} SET {} = {now}",
+                        table::<M>(self.db)?,
+                        M::COLUMNS[i].name
+                    ),
                     Scope::Live,
                 )
             }
-            _ => (format!("DELETE FROM {}", M::TABLE), self.scope),
+            _ => (format!("DELETE FROM {}", table::<M>(self.db)?), self.scope),
         };
         let clause = self.conditions_for(&mut params, scope)?;
         Ok(Statement::new(format!("{command}{clause}"), params, vec![]))

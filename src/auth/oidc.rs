@@ -28,6 +28,8 @@ pub struct Provider {
     secret: String,
     scopes: Vec<String>,
     gov: bool,
+    connect_timeout: Duration,
+    request_timeout: Duration,
 }
 
 impl Provider {
@@ -39,6 +41,8 @@ impl Provider {
             secret: secret.into(),
             scopes: vec!["email".into(), "profile".into()],
             gov: false,
+            connect_timeout: Duration::from_secs(4),
+            request_timeout: Duration::from_secs(8),
         }
     }
     pub fn google(id: &str, secret: &str) -> Self {
@@ -62,6 +66,38 @@ impl Provider {
         config.gov = true;
         config
     }
+    /// Define explicitamente a espera de conexão e a duração total de cada
+    /// requisição HTTP ao emissor, sem alterar a configuração de TLS.
+    pub fn http_timeouts(
+        mut self,
+        connect: Duration,
+        request: Duration,
+    ) -> Result<Self, AuthError> {
+        if connect.is_zero() || request < connect || request.as_millis() > u64::MAX as u128 {
+            return Err(AuthError::Configuration);
+        }
+        self.connect_timeout = connect;
+        self.request_timeout = request;
+        Ok(self)
+    }
+
+    /// Lê os valores opcionais do ambiente apenas quando solicitado pelo aplicativo.
+    pub fn http_timeouts_from_env(self) -> Result<Self, AuthError> {
+        fn duration(key: &str, default: Duration) -> Result<Duration, AuthError> {
+            match std::env::var(key) {
+                Ok(ms) => ms
+                    .parse::<u64>()
+                    .map(Duration::from_millis)
+                    .map_err(|_| AuthError::Configuration),
+                Err(std::env::VarError::NotPresent) => Ok(default),
+                Err(_) => Err(AuthError::Configuration),
+            }
+        }
+        let connect = duration("ARARA_OIDC_CONNECT_MS", self.connect_timeout)?;
+        let request = duration("ARARA_OIDC_REQUEST_MS", self.request_timeout)?;
+        self.http_timeouts(connect, request)
+    }
+
     /// Substitui os escopos extras. O escopo openid é adicionado automaticamente.
     pub fn scopes(mut self, extra: &[&str]) -> Self {
         self.scopes.clear();
@@ -108,8 +144,8 @@ impl Oidc {
         let http = reqwest::Client::builder()
             .redirect(Policy::none())
             .https_only(issuer.scheme() == "https")
-            .connect_timeout(Duration::from_secs(4))
-            .timeout(Duration::from_secs(8))
+            .connect_timeout(config.connect_timeout)
+            .timeout(config.request_timeout)
             .build()
             .map_err(|_| Configuration)?;
         let redirect = RedirectUrl::new(format!("{origin}/auth/{}/callback", config.name))
@@ -252,6 +288,33 @@ impl Oidc {
 mod tests {
     use super::*;
     #[test]
+    fn provider_timeouts_are_per_client_and_validated() {
+        let client = || Provider::google("a", "b");
+        let valid = client()
+            .http_timeouts(Duration::from_secs(15), Duration::from_secs(30))
+            .unwrap();
+        assert_eq!(valid.connect_timeout.as_secs(), 15);
+        assert_eq!(valid.request_timeout.as_secs(), 30);
+        assert_eq!(client().connect_timeout.as_secs(), 4);
+        assert_eq!(client().request_timeout.as_secs(), 8);
+        assert!(
+            client()
+                .http_timeouts(Duration::ZERO, Duration::from_secs(5))
+                .is_err()
+        );
+        assert!(
+            client()
+                .http_timeouts(Duration::from_secs(12), Duration::from_secs(10))
+                .is_err()
+        );
+        assert!(
+            client()
+                .http_timeouts(Duration::from_secs(1), Duration::MAX)
+                .is_err()
+        );
+    }
+
+    #[test]
     fn providers() {
         let google = Provider::google("a", "b");
         assert_eq!(google.issuer, "https://accounts.google.com");
@@ -290,7 +353,8 @@ mod live {
             Provider::govbr(GovBr::Producao, "example", "unused"),
         ];
         for cfg in configs {
-            let client = Oidc::new(cfg, "https://app.example").unwrap();
+            let client =
+                Oidc::new(cfg.http_timeouts_from_env().unwrap(), "https://app.example").unwrap();
             let md = client
                 .metadata()
                 .await

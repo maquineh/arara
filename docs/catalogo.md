@@ -1,4 +1,4 @@
-# Catálogo de produtos com Arara ORM 0.3.0
+# Catálogo de produtos com Arara ORM 0.4.0
 
 O [exemplo catalogo.rs](../crates/arara-orm/examples/catalogo.rs) roda no terminal, sem servidor web. Ele mostra o SQL previsto para três modelos e permite aplicar a estrutura separadamente. A demonstração grava e consulta os produtos dentro de uma transação que termina com rollback.
 

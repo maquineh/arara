@@ -70,6 +70,8 @@ A comparação utiliza nomes físicos simples, com esquema opcional. Um campo op
 | `Decimal` | NUMERIC | NUMBER |
 | `f64` | DOUBLE PRECISION | BINARY_DOUBLE |
 | `NaiveDateTime` | TIMESTAMP(6) | TIMESTAMP(6) |
+| [`Uuid`](tipos.md) | UUID | RAW(16) |
+| [`Json`](tipos.md) | JSONB | VARCHAR2(4000 BYTE) com validação de documento |
 
 O contrato de tipos aceita VARCHAR preexistente no PostgreSQL e reconhece VARCHAR2 e RAW de outros tamanhos no Oracle. Limites de tamanho e escala decimal existentes continuam valendo. No Oracle, NUMBER com escala zero e precisão 1, 10 ou 19 é interpretado como booleano ou inteiro. Quando for necessário controlar precisão, escala, comprimento ou defaults por coluna, use scripts revisados.
 

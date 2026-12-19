@@ -26,6 +26,7 @@ enum Id<'a> {
     Decimal(Decimal),
     Timestamp(NaiveDateTime),
     Bytes(&'a [u8]),
+    Uuid(crate::Uuid),
 }
 
 fn distinct_ids<V: Clone + Into<Value>>(pk: &Column, ids: &[V]) -> Result<Vec<Value>> {
@@ -45,6 +46,8 @@ fn distinct_ids<V: Clone + Into<Value>>(pk: &Column, ids: &[V]) -> Result<Vec<Va
             Value::Decimal(v) => Id::Decimal(*v),
             Value::Timestamp(v) => Id::Timestamp(*v),
             Value::Bytes(v) => Id::Bytes(v),
+            Value::Uuid(v) => Id::Uuid(*v),
+            Value::Json(_) => return Err(Error::Invalid("chave JSON em lote")),
             Value::Null(_) => return Err(Error::Invalid("chave nula em lote")),
         };
         if seen.insert(key) {
@@ -76,7 +79,7 @@ impl<M: Model> Query<'_, M> {
             .map(|c| c.name)
             .collect::<Vec<_>>()
             .join(", ");
-        let target = format!("INTO {} ({columns}) VALUES ", M::TABLE);
+        let target = format!("INTO {} ({columns}) VALUES ", super::table::<M>(self.db)?);
         let mut params = Vec::with_capacity(rows.len() * M::COLUMNS.len());
         let mut groups = Vec::with_capacity(rows.len());
         let dialect = self.db.dialect();

@@ -83,6 +83,14 @@ SELECT c.column_name,
        CASE WHEN c.data_type = 'NUMBER' AND c.data_scale = 0
                  AND c.data_precision IN (1, 10, 19)
             THEN 'NUMBER(' || TO_CHAR(c.data_precision, 'FM99') || ')'
+            WHEN c.data_type = 'RAW' AND c.data_length = 16 THEN 'RAW(16)'
+            WHEN c.data_type = 'VARCHAR2' AND c.data_length = 4000 AND EXISTS (
+                SELECT 1 FROM sys.all_constraints k
+                WHERE k.owner = c.owner AND k.table_name = c.table_name
+                  AND k.constraint_type = 'C' AND k.status = 'ENABLED' AND k.validated = 'VALIDATED'
+                  AND UPPER(REGEXP_REPLACE(k.search_condition_vc, '[[:space:]"()]')) =
+                      c.column_name || 'ISJSONSTRICTOR' || c.column_name || '=''NULL'''
+            ) THEN 'JSON_TEXT'
             ELSE c.data_type END,
        CASE WHEN c.nullable = 'Y' THEN 1 ELSE 0 END,
        CASE WHEN c.identity_column = 'YES' THEN 1 ELSE 0 END,
@@ -186,6 +194,8 @@ fn sql_type(dialect: Dialect, kind: Kind) -> &'static str {
         (Dialect::Postgres, Kind::Bool) => "BOOLEAN",
         (Dialect::Postgres, Kind::Text) => "TEXT",
         (Dialect::Postgres, Kind::Bytes) => "BYTEA",
+        (Dialect::Postgres, Kind::Uuid) => "UUID",
+        (Dialect::Postgres, Kind::Json) => "JSONB",
         (Dialect::Postgres, Kind::Decimal) => "NUMERIC",
         (Dialect::Postgres, Kind::F64) => "DOUBLE PRECISION",
         (Dialect::Oracle, Kind::I64) => "NUMBER(19)",
@@ -193,6 +203,8 @@ fn sql_type(dialect: Dialect, kind: Kind) -> &'static str {
         (Dialect::Oracle, Kind::Bool) => "NUMBER(1)",
         (Dialect::Oracle, Kind::Text) => "VARCHAR2(1000 CHAR)",
         (Dialect::Oracle, Kind::Bytes) => "RAW(2000)",
+        (Dialect::Oracle, Kind::Uuid) => "RAW(16)",
+        (Dialect::Oracle, Kind::Json) => "VARCHAR2(4000 BYTE)",
         (Dialect::Oracle, Kind::Decimal) => "NUMBER",
         (Dialect::Oracle, Kind::F64) => "BINARY_DOUBLE",
         (_, Kind::Timestamp) => "TIMESTAMP(6)",
@@ -204,7 +216,8 @@ fn compatible(dialect: Dialect, kind: Kind, actual: &str) -> bool {
         (Dialect::Postgres, Kind::Text) => matches!(actual, "text" | "character varying"),
         (Dialect::Postgres, Kind::Timestamp) => actual == "timestamp without time zone",
         (Dialect::Oracle, Kind::Text) => actual == "VARCHAR2",
-        (Dialect::Oracle, Kind::Bytes) => actual == "RAW",
+        (Dialect::Oracle, Kind::Bytes) => matches!(actual, "RAW" | "RAW(16)"),
+        (Dialect::Oracle, Kind::Json) => actual == "JSON_TEXT",
         _ => sql_type(dialect, kind).eq_ignore_ascii_case(actual),
     }
 }
@@ -219,8 +232,16 @@ fn definition<M: Model>(dialect: Dialect, index: usize, c: &Column) -> String {
     } else if !c.nullable {
         sql.push_str(" NOT NULL");
     }
-    if dialect == Dialect::Oracle && c.kind == Kind::Bool {
-        sql.push_str(&format!(" CHECK ({} IN (0, 1))", c.name));
+    if dialect == Dialect::Oracle {
+        let name = c.name;
+        match c.kind {
+            Kind::Bool => sql.push_str(&format!(" CHECK ({name} IN (0, 1))")),
+            Kind::Uuid => sql.push_str(&format!(" CHECK (LENGTH(RAWTOHEX({name})) = 32)")),
+            Kind::Json => sql.push_str(&format!(
+                " CHECK ({name} IS JSON STRICT OR {name} = 'null')"
+            )),
+            _ => {}
+        }
     }
     sql
 }
@@ -340,6 +361,44 @@ mod tests {
                 "CREATE TABLE app.tarefas (id NUMBER(19) GENERATED ALWAYS AS IDENTITY PRIMARY KEY, rotulo VARCHAR2(1000 CHAR) NOT NULL, concluida NUMBER(1) CHECK (concluida IN (0, 1)), excluida_em TIMESTAMP(6))"
             ]
         );
+        Ok(())
+    }
+
+    #[derive(Model)]
+    #[arara(table = "aorm_docs", crate_path = "crate")]
+    struct Documento {
+        id: crate::Uuid,
+        dados: Option<crate::Json>,
+    }
+
+    #[test]
+    fn uuid_and_json_types_and_constraints_are_dialect_specific() -> Result<()> {
+        let pg = plan::<Documento>(Dialect::Postgres, &[])?;
+        assert_eq!(
+            pg.statements,
+            ["CREATE TABLE aorm_docs (id UUID PRIMARY KEY, dados JSONB)"]
+        );
+        let oracle = plan::<Documento>(Dialect::Oracle, &[])?;
+        assert_eq!(
+            oracle.statements,
+            [
+                "CREATE TABLE aorm_docs (id RAW(16) PRIMARY KEY CHECK (LENGTH(RAWTOHEX(id)) = 32), dados VARCHAR2(4000 BYTE) CHECK (dados IS JSON STRICT OR dados = 'null'))"
+            ]
+        );
+        for (dialect, key, ty, doc, json) in [
+            (Dialect::Postgres, "id", "uuid", "dados", "jsonb"),
+            (Dialect::Oracle, "ID", "RAW(16)", "DADOS", "JSON_TEXT"),
+        ] {
+            let mut cols = [column(key, ty, true), column(doc, json, false)];
+            cols[0][3] = false.into();
+            cols[1][2] = true.into();
+            assert!(plan::<Documento>(dialect, &cols)?.is_empty());
+            cols[1][1] = "VARCHAR2".into();
+            assert!(plan::<Documento>(dialect, &cols).is_err());
+            cols[1][1] = json.into();
+            cols[0][1] = "RAW".into();
+            assert!(plan::<Documento>(dialect, &cols).is_err());
+        }
         Ok(())
     }
 

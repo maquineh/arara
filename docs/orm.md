@@ -1,8 +1,12 @@
-# Arara ORM 0.3.0
+# Arara ORM 0.4.0
 
 Biblioteca Rust assíncrona com API encadeada inspirada no GORM. O modelo é uma struct Rust. O construtor de consultas valida as colunas e produz SQL parametrizado para PostgreSQL ou Oracle. Crie um pool na inicialização e compartilhe um clone de `Database` por tarefa.
 
-## Novidades e adoção
+## Consultas, associações e bancos existentes
+
+Na versão 0.4 consulte os guias de [JOIN e subconsulta](joins.md), [paginação e schema por locatário](schema.md), [savepoints](savepoints.md), [gravação em cascata](cascata.md), [UUID e JSON](tipos.md), [telemetria](telemetria.md) e [geração de modelo a partir de tabela](gerador.md).
+
+## Adoção do ORM
 
 Veja o [catálogo executável](catalogo.md) para usar os cinco recursos em conjunto. Os modelos existentes podem receber os recursos individualmente.
 
@@ -19,13 +23,13 @@ A distribuição contém três crates. Mantenha os três diretórios irmãos qua
 | --- | --- |
 | `arara-db` | Pools, TLS, parâmetros, transações de baixo nível e limites de conexão |
 | `arara-orm-derive` | Macro de compilação para mapear modelos e validar nomes de colunas |
-| `arara-orm` | Consultas, transações, relações, migrations e o executável `arara-migrate` |
+| `arara-orm` | Consultas, transações, relações, migrations e os executáveis `arara-migrate` e `arara-model` |
 
 Para um projeto Rust ao lado da distribuição independente, adicione a dependência abaixo. Ajuste o caminho se extrair a pasta em outro local. Para Oracle, substitua `postgres` por `oracle`. Também é possível habilitar os dois drivers no mesmo binário.
 
 ```toml
 [dependencies]
-arara-orm = { path = "../arara-orm-v0.3.0/crates/arara-orm", default-features = false, features = ["postgres"] }
+arara-orm = { path = "../arara-orm-v0.4.0/crates/arara-orm", default-features = false, features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -115,6 +119,8 @@ Para Oracle, use `Database::from_oracle(arara_orm::db::Oracle::from_env().await?
 | `arara_orm::NaiveDateTime` | TIMESTAMP(6) | TIMESTAMP(6) |
 | `f64` | DOUBLE PRECISION | BINARY_DOUBLE |
 | `Vec<u8>` | BYTEA | RAW |
+| `Uuid` | UUID | RAW(16) |
+| `Json` | JSONB | VARCHAR2(4000 BYTE) com CHECK |
 | `Option<T>` | Coluna anulável | Coluna anulável |
 
 Use `Decimal` para valores monetários que exigem precisão exata. Defina precisão e escala compatíveis com os dados e valide o arredondamento no domínio. Os timestamps representam horários sem fuso, com até seis casas de segundo. O driver Oracle recusa texto e binário vazios para evitar conversão silenciosa para NULL.
@@ -144,7 +150,7 @@ Os identificadores vêm do mapeamento. Os valores seguem em binds separados, inc
 
 Uma falha do executor encerra a transação e impede um commit posterior. Propague também os erros de validação local com `?`. Descartar o handle sem pedir commit sinaliza rollback assíncrono. Quando é preciso aguardar a conclusão, use rollback explícito. Falhas de comunicação durante o commit podem deixar o resultado desconhecido. Use uma referência única ao repetir uma operação.
 
-Use `tx.model::<Livro>().for_update().get(id)` para ler e alterar sob bloqueio. No Oracle, não combine esse bloqueio com paginação ou `first()`. Mantenha DDL separado do DML transacional. As migrations Oracle registram execuções interrompidas para reconciliação. Esta versão não tem transações distribuídas nem savepoints aninhados.
+Use `tx.model::<Livro>().for_update().get(id)` para ler e alterar sob bloqueio. No Oracle, não combine esse bloqueio com paginação ou `first()`. Mantenha DDL separado do DML transacional. As migrations Oracle registram execuções interrompidas para reconciliação. Use [savepoints](savepoints.md) para transações aninhadas na mesma conexão. Não há transações distribuídas.
 
 ## Próximas referências
 

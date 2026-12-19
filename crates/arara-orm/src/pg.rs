@@ -55,6 +55,8 @@ fn bind(value: &Value) -> Result<Bind<'_>> {
             Kind::Decimal => &None::<Decimal>,
             Kind::Timestamp => &None::<NaiveDateTime>,
             Kind::Bytes => &None::<Vec<u8>>,
+            Kind::Uuid => &None::<crate::Uuid>,
+            Kind::Json => &None::<crate::Json>,
         },
         Value::I64(v) => v,
         Value::I32(v) => v,
@@ -73,6 +75,8 @@ fn bind(value: &Value) -> Result<Bind<'_>> {
             v
         }
         Value::Bytes(v) => v,
+        Value::Uuid(v) => v,
+        Value::Json(v) => v,
     })
 }
 
@@ -93,6 +97,8 @@ fn decode(rows: Vec<PgRow>, columns: &[Kind]) -> Result<Outcome> {
                 Kind::Decimal => field(&row, i, kind, Value::Decimal),
                 Kind::Timestamp => field(&row, i, kind, Value::Timestamp),
                 Kind::Bytes => field(&row, i, kind, Value::Bytes),
+                Kind::Uuid => field(&row, i, kind, Value::Uuid),
+                Kind::Json => field(&row, i, kind, Value::Json),
             }?;
             values.push(value);
         }
@@ -143,6 +149,10 @@ mod tests {
             Kind::Decimal,
             Kind::Timestamp,
             Kind::Bytes,
+            Kind::Uuid,
+            Kind::Json,
+            Kind::Json,
+            Kind::Json,
         ];
         let values = vec![
             Value::I64(i64::MAX),
@@ -158,11 +168,15 @@ mod tests {
                     .unwrap(),
             ),
             Value::Bytes(vec![0, 255, 1, 0]),
+            Value::Uuid(crate::Uuid::from_bytes([0x12; 16])),
+            Value::Json(serde_json::json!({"itens":[1,"Açaí",null]})),
+            Value::Json(crate::Json::Null),
+            Value::Json(crate::Json::Bool(true)),
         ];
         let nulls = cols.iter().copied().map(Value::Null).collect::<Vec<_>>();
         for params in [values, nulls] {
             let stmt = Statement {
-                sql: "SELECT $1::bigint, $2::integer, $3::text, $4::boolean, $5::double precision, $6::numeric, $7::timestamp(6), $8::bytea".into(),
+                sql: "SELECT $1::bigint, $2::integer, $3::text, $4::boolean, $5::double precision, $6::numeric, $7::timestamp(6), $8::bytea, $9::uuid, $10::jsonb, $11::jsonb, $12::jsonb".into(),
                 params, columns: cols.clone(), returning: false,
             };
             let result = run(&db, &stmt).await?;

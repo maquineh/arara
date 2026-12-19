@@ -18,6 +18,22 @@ Considere `https://app.example.org` a origem de exemplo em todos os callbacks ab
 | OIDC genérico, inclusive Keycloak | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | `https://app.example.org/auth/oidc/callback` |
 | OpenID 2.0 restrito | `OPENID2_ENDPOINT`, `OPENID2_PREFIX` | [Regras de retorno do legado](openid2.md) |
 
+### Tempo de espera da rede
+
+O cliente OIDC usa 4 segundos para conectar e 8 segundos por requisição. O exemplo de login externo e o teste de descoberta leem `ARARA_OIDC_CONNECT_MS` e `ARARA_OIDC_REQUEST_MS`, em milissegundos. Ambos devem ser inteiros positivos e a espera de conexão deve caber no tempo total da requisição. O login local de demonstração usa os limites padrão. Em aplicações próprias, opte por `provider.http_timeouts_from_env()?` ou configure cada provedor explicitamente.
+
+```rust
+use arara::auth::{AuthError, Provider};
+use std::time::Duration;
+
+fn emissor(id: &str, segredo: &str) -> Result<Provider, AuthError> {
+    Provider::google(id, segredo)
+        .http_timeouts(Duration::from_secs(15), Duration::from_secs(30))
+}
+```
+
+A descoberta e a consulta de chaves são requisições distintas. Confira também o limite total da rota e do proxy. Um teto maior em cada chamada não prolonga automaticamente o limite do servidor.
+
 ### Google e GitLab
 
 Use os escopos `openid email profile`. No GitLab.com, o emissor padrão é `https://gitlab.com`. Para GitLab Self-Managed, confira o campo `issuer` do documento público da instalação. Para a PRODAM, verifique o documento publicado em `https://git.prodam.am.gov.br/.well-known/openid-configuration` a partir da rede autorizada. O teste desta versão usou só o GitLab.com. Não solicite escopos de repositório apenas para autenticar.

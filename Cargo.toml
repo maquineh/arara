@@ -4,13 +4,14 @@ resolver = "3"
 
 [package]
 name = "arara"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
 
 [features]
+orm-telemetry = ["orm", "arara-orm/telemetry"]
 default = ["auth"]
 auth = [
     "dep:async-trait", "dep:base64", "dep:hmac", "dep:openidconnect",

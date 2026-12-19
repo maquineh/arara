@@ -2,9 +2,12 @@
 //! A API de consulta usa valores parametrizados e identificadores do modelo.
 #![forbid(unsafe_code)]
 pub mod automigrate;
+pub mod cascade;
 mod database;
 mod hooks;
 mod preload;
+#[cfg(feature = "telemetry")]
+pub mod telemetry;
 pub use hooks::{HookSet, Hooks};
 pub use preload::Preload;
 pub mod migration;
@@ -14,6 +17,8 @@ mod ora;
 #[cfg(feature = "postgres")]
 mod pg;
 mod query;
+mod schema;
+pub use schema::Schema;
 pub mod relation;
 
 pub use arara_db as db;
@@ -21,8 +26,10 @@ pub use arara_orm_derive::Model;
 pub use chrono::NaiveDateTime;
 pub use database::{Database, Executor, Transaction};
 pub use model::{Column, Field, Kind, Model, Outcome, Statement, Value};
-pub use query::{Op, Query};
+pub use query::*;
 pub use rust_decimal::Decimal;
+pub use serde_json::Value as Json;
+pub use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]

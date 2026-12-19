@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "arara"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "arara-db",
  "arara-orm",
@@ -48,7 +48,7 @@ dependencies = [
 
 [[package]]
 name = "arara-db"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "deadpool-postgres",
  "native-tls",
@@ -62,23 +62,27 @@ dependencies = [
 
 [[package]]
 name = "arara-orm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "arara-db",
  "arara-orm-derive",
  "async-trait",
  "chrono",
+ "opentelemetry",
  "oracle",
  "rust_decimal",
+ "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
  "tokio-postgres",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
 name = "arara-orm-derive"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1727,6 +1731,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "opentelemetry"
+version = "0.31.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b84bcd6ae87133e903af7ef497404dda70c60d0ea14895fc8a5e6722754fc2a0"
+dependencies = [
+ "js-sys",
+]
+
+[[package]]
 name = "oracle"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1959,6 +1972,9 @@ dependencies = [
  "chrono",
  "fallible-iterator 0.2.0",
  "postgres-protocol",
+ "serde_core",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -3253,6 +3269,16 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
+
+[[package]]
+name = "uuid"
+version = "1.26.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ef6dac1e96601b4fb3acccccff2139741fcb757cb9a36089bf5be91cfb285ce"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "valuable"

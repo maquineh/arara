@@ -50,20 +50,30 @@ pub(crate) fn run(conn: &OracleSession<'_>, stmt: &Statement) -> Result<Outcome>
 struct Bind<'a> {
     value: &'a Value,
     ty: OracleType,
+    // Preparado uma única vez para calcular o tamanho e fazer o bind.
+    json: String,
 }
 
 impl<'a> Bind<'a> {
     fn new(value: &'a Value) -> Result<Self> {
+        let mut json = String::new();
         let ty = match value {
             Value::Null(kind) => match kind {
                 Kind::Text => OracleType::Varchar2(1),
                 Kind::Bytes => OracleType::Raw(1),
+                Kind::Uuid => OracleType::Raw(16),
+                Kind::Json => OracleType::Varchar2(1),
                 Kind::Timestamp => OracleType::Timestamp(6),
                 Kind::F64 => OracleType::BinaryDouble,
                 Kind::Bool | Kind::I32 | Kind::I64 | Kind::Decimal => OracleType::Number(0, 0),
             },
             Value::Text(v) => OracleType::Varchar2(bind_size(v.len())?),
             Value::Bytes(v) => OracleType::Raw(bind_size(v.len())?),
+            Value::Uuid(_) => OracleType::Raw(16),
+            Value::Json(v) => {
+                json = json_text(v)?;
+                OracleType::Varchar2(bind_size(json.len())?)
+            }
             Value::Timestamp(v) => {
                 let nanos = v.and_utc().timestamp_subsec_nanos();
                 if nanos >= 1_000_000_000 || !nanos.is_multiple_of(1000) {
@@ -79,8 +89,23 @@ impl<'a> Bind<'a> {
                 OracleType::Number(0, 0)
             }
         };
-        Ok(Self { value, ty })
+        Ok(Self { value, ty, json })
     }
+}
+
+// Oracle 19c reconhece objetos e arrays com IS JSON. O CHECK também aceita
+// explicitamente o texto "null", que representa um JSON nulo, distinto do SQL NULL.
+fn json_text(v: &crate::Json) -> Result<String> {
+    if !v.is_object() && !v.is_array() && !v.is_null() {
+        return Err(Error::Invalid(
+            "no Oracle use objeto, array ou null na raiz do JSON",
+        ));
+    }
+    let text = serde_json::to_string(v).map_err(|_| Error::Invalid("JSON inválido"))?;
+    if text.len() > 4000 {
+        return Err(Error::Invalid("JSON maior que 4000 bytes no Oracle"));
+    }
+    Ok(text)
 }
 
 fn bind_size(len: usize) -> Result<u32> {
@@ -108,6 +133,8 @@ impl ToSql for Bind<'_> {
             Value::Decimal(v) => decimal_bind(*v).to_sql(val),
             Value::Timestamp(v) => v.to_sql(val),
             Value::Bytes(v) => v.to_sql(val),
+            Value::Uuid(v) => v.as_bytes().to_sql(val),
+            Value::Json(_) => self.json.to_sql(val),
         }
     }
 }
@@ -135,6 +162,18 @@ fn boolean(number: i32) -> Result<bool> {
 
 fn decimal(raw: &str) -> Result<Decimal> {
     Decimal::from_str_exact(raw).map_err(|_| Error::Decode)
+}
+
+fn uuid(raw: &[u8]) -> Result<crate::Uuid> {
+    crate::Uuid::from_slice(raw).map_err(|_| Error::Decode)
+}
+
+fn parse_json(text: &str) -> Result<crate::Json> {
+    let doc: crate::Json = serde_json::from_str(text).map_err(|_| Error::Decode)?;
+    if !doc.is_object() && !doc.is_array() && !doc.is_null() {
+        return Err(Error::Decode);
+    }
+    Ok(doc)
 }
 
 fn decode(row: &Row, index: usize, kind: Kind) -> Result<Value> {
@@ -170,6 +209,29 @@ fn decode(row: &Row, index: usize, kind: Kind) -> Result<Value> {
             field(row, index)?.map(Value::Timestamp)
         }
         Kind::Bytes => field(row, index)?.map(Value::Bytes),
+        Kind::Uuid => {
+            if !matches!(row.column_info()[index].oracle_type(), OracleType::Raw(_)) {
+                return Err(Error::Decode);
+            }
+            field::<Vec<u8>>(row, index)?
+                .as_deref()
+                .map(uuid)
+                .transpose()?
+                .map(Value::Uuid)
+        }
+        Kind::Json => {
+            if !matches!(
+                row.column_info()[index].oracle_type(),
+                OracleType::Varchar2(_)
+            ) {
+                return Err(Error::Decode);
+            }
+            field::<String>(row, index)?
+                .as_deref()
+                .map(parse_json)
+                .transpose()?
+                .map(Value::Json)
+        }
     };
     Ok(value.unwrap_or(Value::Null(kind)))
 }
@@ -218,6 +280,51 @@ mod tests {
         let invalid = day.and_hms_nano_opt(23, 59, 59, 123456789).unwrap();
         assert!(Bind::new(&Value::Timestamp(valid)).is_ok());
         assert!(Bind::new(&Value::Timestamp(invalid)).is_err());
+    }
+
+    #[test]
+    fn uuid_binds_use_raw_bytes_in_network_order() {
+        let id = crate::Uuid::from_u128(0x00112233_4455_6677_8899_aabbccddeeff);
+        for val in [Value::Uuid(id), Value::Null(Kind::Uuid)] {
+            assert!(matches!(Bind::new(&val).unwrap().ty, OracleType::Raw(16)));
+        }
+        assert_eq!(
+            uuid(&[
+                0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255
+            ])
+            .unwrap(),
+            id
+        );
+        assert!(uuid(&[0; 15]).is_err());
+        assert!(uuid(&[0; 17]).is_err());
+    }
+
+    #[test]
+    fn oracle_json_checks_document_shape_null_and_utf8_byte_limit() -> Result<()> {
+        let sql_null = Value::Null(Kind::Json);
+        let json_null = Value::Json(crate::Json::Null);
+        let absent = Bind::new(&sql_null)?;
+        let explicit = Bind::new(&json_null)?;
+        assert!(matches!(absent.ty, OracleType::Varchar2(1)));
+        assert!(matches!(explicit.ty, OracleType::Varchar2(4)));
+        assert!(absent.json.is_empty());
+        assert_eq!(explicit.json, "null");
+        assert_eq!(parse_json(&explicit.json)?, crate::Json::Null);
+        let object = serde_json::json!({"nota":null,"a":[true,1,"d'água"]});
+        assert_eq!(parse_json(&json_text(&object)?)?, object);
+        let full = Value::Json(serde_json::json!(["ç".repeat(1998)]));
+        assert!(matches!(Bind::new(&full)?.ty, OracleType::Varchar2(4000)));
+        assert!(Bind::new(&Value::Json(serde_json::json!(["ç".repeat(1999)]))).is_err());
+        for scalar in [
+            crate::Json::from(true),
+            crate::Json::from(123),
+            crate::Json::from("texto"),
+        ] {
+            assert!(json_text(&scalar).is_err());
+            assert!(parse_json(&scalar.to_string()).is_err());
+        }
+        assert!(parse_json("{").is_err());
+        Ok(())
     }
 
     #[test]
@@ -284,6 +391,11 @@ mod tests {
             Value::Null(Kind::Decimal),
             Value::Decimal(Decimal::MAX),
             Value::Decimal(Decimal::from_i128_with_scale(1, 28)),
+            Value::Uuid(crate::Uuid::from_bytes([0x12; 16])),
+            Value::Json(serde_json::json!({"itens":[1,"Açaí",null]})),
+            Value::Null(Kind::Uuid),
+            Value::Null(Kind::Json),
+            Value::Json(crate::Json::Null),
         ];
         let stmt = Statement {
             sql: "SELECT CAST(:1 AS NUMBER(19)), CAST(:2 AS NUMBER(10)), \
@@ -291,7 +403,10 @@ mod tests {
                          CAST(:5 AS BINARY_DOUBLE), CAST(:6 AS NUMBER(28,4)), \
                          CAST(:7 AS TIMESTAMP(6)), CAST(:8 AS RAW(8)), \
                          CAST(:9 AS VARCHAR2(10)), CAST(:10 AS NUMBER(28,4)), \
-                         CAST(:11 AS NUMBER(29,0)), CAST(:12 AS NUMBER(28,28)) FROM dual"
+                         CAST(:11 AS NUMBER(29,0)), CAST(:12 AS NUMBER(28,28)), \
+                         CAST(:13 AS RAW(16)), CAST(:14 AS VARCHAR2(4000)), \
+                         CAST(:15 AS RAW(16)), CAST(:16 AS VARCHAR2(4000)), \
+                         CAST(:17 AS VARCHAR2(4000)) FROM dual"
                 .into(),
             params: expected.clone(),
             columns: vec![
@@ -307,6 +422,11 @@ mod tests {
                 Kind::Decimal,
                 Kind::Decimal,
                 Kind::Decimal,
+                Kind::Uuid,
+                Kind::Json,
+                Kind::Uuid,
+                Kind::Json,
+                Kind::Json,
             ],
             returning: false,
         };

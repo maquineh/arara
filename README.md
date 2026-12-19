@@ -1,8 +1,52 @@
-# Arara 0.3.0
+# Arara 0.4.0
 
 Microframework web em Rust com rotas inspiradas no Sinatra, middlewares, login OpenID Connect e vínculo de identidades. Esta versão inclui o **Arara ORM** como biblioteca opcional. O HTTP continua funcionando sozinho. Quem precisa apenas do ORM pode usar [arara-orm](crates/arara-orm) em outro projeto, sem Axum e sem o login do Arara.
 
-## Experimente os cinco recursos da v0.3
+## Novidades da v0.4
+
+| Recurso | Como usar |
+| --- | --- |
+| [Consultas entre tabelas](docs/joins.md) | `inner_join`, `left_join` e `filter_in_subquery` com campos de modelos e valores parametrizados |
+| [Transações aninhadas](docs/savepoints.md) | `tx.savepoint` e `tx.transaction` permitem desfazer um trecho e continuar na transação pai |
+| [Persistência em cascata](docs/cascata.md) | `Cascade` grava pai, filhos e vínculos em uma transação. As associações são explícitas |
+| [UUID e JSON](docs/tipos.md) | UUID e JSONB no PostgreSQL, RAW(16) e JSON textual limitado a 4.000 bytes no perfil Oracle 19c |
+| [Paginação](docs/schema.md) | `paginate(1, 25)` retorna registros, contagem e total de páginas |
+| [Schema por locatário](docs/schema.md) | `db.schema("loja_a")?` qualifica o SQL dos modelos sem mudar o estado da conexão |
+| [Observabilidade](docs/telemetria.md) | Eventos via tracing e métricas OpenTelemetry opcionais, sem texto SQL ou valores dos parâmetros |
+| [CLI para bancos existentes](docs/gerador.md) | `arara-model` lê o catálogo e gera código Rust, com opção `--arara` para o framework |
+
+### Instalação pelo GitHub
+
+Use uma conta com acesso ao [repositório privado](https://github.com/maquineh/arara). O Cargo encontra os crates no workspace. Escolha uma das opções e mantenha as credenciais fora do manifesto. Consulte o [guia de conexão](docs/bancos.md) para selecionar o driver e configurar o ambiente.
+
+```toml
+[dependencies]
+arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.4.0", default-features = false, features = ["postgres"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+Para uma aplicação web que usa `arara::orm`, a dependência do framework já inclui a biblioteca quando a feature `orm` está ativa.
+
+```toml
+[dependencies]
+arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.4.0", default-features = false, features = ["orm", "oracle"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
+
+### Gerar um modelo do banco legado
+
+A partir da raiz do projeto, com o banco configurado, execute um dos comandos abaixo. Substitua o nome de exemplo pela tabela real. Confira a saída antes de adicioná-la à aplicação. O gerador consulta os metadados e avisa quando uma coluna requer mapeamento manual.
+
+```sh
+cargo run --locked -p arara-orm --bin arara-model -- postgres public.livros --name Livro
+cargo run --locked -p arara-orm --no-default-features --features oracle --bin arara-model -- oracle APP.CLIENTES --name Cliente --arara
+```
+
+### Atualização da v0.3
+
+O ORM preserva os modelos, as migrations versionadas e os métodos anteriores. Se sua aplicação usa correspondência exaustiva sobre `Kind` ou `Value`, acrescente as variantes `Uuid` e `Json`. Ao usar os dois módulos JSON no framework, importe `arara::orm::Json` com um alias para distingui-lo do extractor HTTP `arara::Json`. A telemetria é opcional e precisa de um provedor configurado pela aplicação. Consulte os [testes de validação](docs/validacao.md) antes de implantar.
+
+## Demonstração com categorias, produtos e variantes
 
 O [catálogo de produtos](docs/catalogo.md) demonstra a sequência completa. Ele cria categorias, produtos e variantes, normaliza nomes antes da gravação, insere itens em lotes e consulta a árvore de relações antes e depois de restaurar um produto.
 
@@ -26,7 +70,7 @@ O [roteiro Oracle](docs/catalogo.md) usa a feature `oracle` e o cliente OCI. No 
 
 ## Atualização da v0.2
 
-Mantenha as migrations aplicadas e seus checksums. Modelos sem `hooks` ou `soft_delete` continuam com o comportamento anterior. Para ativar exclusão lógica em uma tabela existente, adicione uma coluna de data opcional e marque o campo no modelo. Antes de começar a excluir, atualize todos os leitores e escritores que acessam a tabela. Aplicações antigas ainda podem mostrar registros marcados ou executar DELETE físico. O [guia do ORM](docs/orm.md) orienta a atualização.
+Mantenha as migrations aplicadas e seus checksums. Modelos sem `hooks` ou `soft_delete` continuam com o comportamento anterior. Para ativar exclusão lógica em uma tabela existente, adicione uma coluna de data opcional e marque o campo no modelo. Antes de começar a excluir, atualize todos os leitores e escritores que acessam a tabela. Aplicações antigas ainda podem mostrar registros marcados ou executar DELETE físico. Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) orienta a atualização.
 
 O [teste HTTP da versão 0.3](tests/orm_v3.rs) mostra o uso de `arara::orm` e `App::orm`, valida o rollback de um lote inválido e testa o preload de filhos e netos. A API de estoque abaixo continua como exemplo de migrations versionadas.
 
@@ -48,7 +92,7 @@ Para integrar em outra aplicação, use `App::new().orm(db)` e receba `Extension
 
 ## Uso independente
 
-O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.3.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
+Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.4.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
 
 As [migrations da biblioteca](migrations) demonstram o cadastro de livros. A API de estoque possui histórico e migrations próprios. O banco de identidades usa os arquivos de [sql](sql).
 
@@ -93,7 +137,7 @@ Para consumir de outra aplicação Rust, coloque os dois projetos lado a lado. U
 
 ```toml
 [dependencies]
-arara = { path = "../arara-v0.3.0", features = ["orm", "postgres"] }
+arara = { path = "../arara-v0.4.0", features = ["orm", "postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
 ```
@@ -106,6 +150,7 @@ serde_json = "1"
 | PostgreSQL | `--features postgres` | Pool assíncrono, parâmetros, transações e TLS |
 | Oracle | `--features oracle` | Pool OCI, trabalho bloqueante isolado e transações |
 | Arara ORM | `--features orm,postgres` ou `--features orm,oracle` | Mapeamento de modelos, CRUD, relações, transações e migrations |
+| ORM com métricas | `--features orm-telemetry,postgres` | Eventos e métricas do executor SQL |
 | Todos | `--all-features` | Dois drivers na mesma aplicação, com repositório de identidade selecionável |
 
 Os drivers são independentes de `auth`. Para escolher ambos sem autenticação use `--no-default-features --features postgres,oracle`. No Linux, PostgreSQL usa TLS nativo e pode exigir `libssl-dev` e `pkg-config`. Para acessar Oracle em execução, instale e configure o cliente nativo.
