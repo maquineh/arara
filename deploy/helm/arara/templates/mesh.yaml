@@ -1,0 +1,33 @@
+{{- if and (eq .Values.mode "api") .Values.mesh.enabled }}
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ include "arara.name" . }}
+  labels:{{- include "arara.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:{{- include "arara.labels" . | nindent 6 }}
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "arara.name" . }}
+  labels:{{- include "arara.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:{{- include "arara.labels" . | nindent 6 }}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: {{ .Values.mesh.allowedPrincipals | toJson }}
+      to:
+        - operation:
+            ports:
+              - "3000"
+              {{- if .Values.grpc.enabled }}
+              - "50051"
+              {{- end }}
+{{- end }}

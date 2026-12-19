@@ -23,6 +23,21 @@ app.kubernetes.io/component: {{ .Values.mode | quote }}
 {{- if gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas) -}}
 {{ fail "minReplicas não pode ultrapassar maxReplicas" }}
 {{- end -}}
+{{- if and .Values.saga.existingClaim .Values.saga.sql -}}
+{{ fail "o diário da Saga exige escolher sql ou existingClaim" }}
+{{- end -}}
+{{- if and .Values.saga.schema (not .Values.saga.sql) -}}
+{{ fail "saga.schema exige saga.sql" }}
+{{- end -}}
+{{- if and .Values.grpc.clientCaSecret (not .Values.grpc.enabled) -}}
+{{ fail "grpc.clientCaSecret exige grpc.enabled" }}
+{{- end -}}
+{{- if and .Values.mesh.enabled (or (not .Values.mesh.serviceAccount) (empty .Values.mesh.allowedPrincipals)) -}}
+{{ fail "Istio exige mesh.serviceAccount e ao menos uma identidade em mesh.allowedPrincipals" }}
+{{- end -}}
+{{- if and (eq .Values.settings.ARARA_ADMIN_CLUSTER "1") (ne .Values.settings.ARARA_ADMIN "1") -}}
+{{ fail "ARARA_ADMIN_CLUSTER=1 exige ARARA_ADMIN=1 e acesso ao Redis no Secret de execução" }}
+{{- end -}}
 {{- if and .Values.saga.existingClaim (or .Values.autoscaling.enabled (ne (int .Values.replicaCount) 1)) -}}
 {{ fail "Saga SQLite exige uma réplica e HPA desativado" }}
 {{- end -}}
@@ -43,6 +58,9 @@ app.kubernetes.io/component: {{ .Values.mode | quote }}
 {{- end }}
 
 {{- define "arara.pod" -}}
+{{- if and (eq .Values.mode "api") .Values.mesh.enabled -}}
+serviceAccountName: {{ .Values.mesh.serviceAccount | quote }}
+{{ end -}}
 automountServiceAccountToken: false
 enableServiceLinks: false
 terminationGracePeriodSeconds: 60
@@ -73,6 +91,25 @@ volumes:
       secretName: {{ .Values.grpc.tlsSecret | quote }}
       defaultMode: 288
   {{- end }}
+  {{- if and (eq .Values.mode "api") .Values.grpc.clientCaSecret }}
+  - name: grpc-client-ca
+    secret:
+      secretName: {{ .Values.grpc.clientCaSecret | quote }}
+      defaultMode: 288
+      items:
+        - key: ca.crt
+          path: ca.crt
+  {{- end }}
+  {{- if and (eq .Values.mode "api") .Values.discovery.tlsSecret }}
+  - name: discovery-tls
+    secret:
+      secretName: {{ .Values.discovery.tlsSecret | quote }}
+      defaultMode: 288
+      items:
+        - {key: ca.crt, path: ca.crt}
+        - {key: tls.crt, path: tls.crt}
+        - {key: tls.key, path: tls.key}
+  {{- end }}
   {{- if and (eq .Values.mode "api") .Values.saga.existingClaim }}
   - name: saga
     persistentVolumeClaim:
@@ -96,6 +133,14 @@ envFrom:
 env:
   - name: ARARA_OUTBOX
     value: {{ ternary "1" "0" .Values.outbox.enabled | quote }}
+  - name: ARARA_EVENT_STORE
+    value: {{ ternary "1" "0" .Values.eventStore.enabled | quote }}
+  - name: ARARA_SAGA_SQL
+    value: {{ ternary "1" "0" .Values.saga.sql | quote }}
+  {{- with .Values.saga.schema }}
+  - name: ARARA_SAGA_SCHEMA
+    value: {{ . | quote }}
+  {{- end }}
   {{- with .Values.tenants }}
   - name: ARARA_TENANTS
     value: {{ . | quote }}
@@ -117,6 +162,24 @@ env:
   - name: ARARA_GRPC_KEY
     value: /etc/arara/grpc/tls.key
   {{- end }}
+  {{- if .Values.grpc.clientCaSecret }}
+  - name: ARARA_GRPC_CLIENT_CA
+    value: /etc/arara/grpc-client-ca/ca.crt
+  {{- end }}
+  {{- if .Values.discovery.tlsSecret }}
+  - name: ARARA_MTLS_CA
+    value: /etc/arara/discovery/ca.crt
+  - name: ARARA_MTLS_CERT
+    value: /etc/arara/discovery/tls.crt
+  - name: ARARA_MTLS_KEY
+    value: /etc/arara/discovery/tls.key
+  {{- end }}
+  {{- if eq .Values.settings.ARARA_ADMIN_CLUSTER "1" }}
+  - name: ARARA_INSTANCE_ID
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  {{- end }}
   {{- if .Values.saga.existingClaim }}
   - name: ARARA_SAGA_PATH
     value: /var/lib/arara/sagas.sqlite
@@ -133,6 +196,16 @@ volumeMounts:
   {{- if and $api .Values.grpc.enabled }}
   - name: grpc-tls
     mountPath: /etc/arara/grpc
+    readOnly: true
+  {{- end }}
+  {{- if and $api .Values.grpc.clientCaSecret }}
+  - name: grpc-client-ca
+    mountPath: /etc/arara/grpc-client-ca
+    readOnly: true
+  {{- end }}
+  {{- if and $api .Values.discovery.tlsSecret }}
+  - name: discovery-tls
+    mountPath: /etc/arara/discovery
     readOnly: true
   {{- end }}
   {{- if and $api .Values.saga.existingClaim }}

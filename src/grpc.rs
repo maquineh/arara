@@ -1,4 +1,4 @@
-//! Servidor gRPC em um listener HTTP/2 independente, com TLS, autenticação,
+//! Servidor gRPC em um listener HTTP/2 independente, com TLS, mTLS, autenticação,
 //! saúde padrão e suporte aos serviços gerados pelo Tonic. Veja `docs/grpc.md`.
 
 use std::{
@@ -26,7 +26,7 @@ use tonic::{
     Status,
     server::NamedService,
     service::Routes,
-    transport::{Identity, Server, ServerTlsConfig, server::TcpIncoming},
+    transport::{Certificate, Identity, Server, ServerTlsConfig, server::TcpIncoming},
 };
 use tower::Service;
 
@@ -62,7 +62,7 @@ pub enum Error {
     #[error("endereço gRPC fora de loopback exige TLS")]
     TlsRequired,
     #[error(
-        "configure ARARA_GRPC_CERT e ARARA_GRPC_KEY com caminhos para certificado e chave PEM válidos"
+        "verifique ARARA_GRPC_CERT, ARARA_GRPC_KEY e a CA de clientes opcional ARARA_GRPC_CLIENT_CA (PEM)"
     )]
     Tls,
     #[error("nome de serviço gRPC inválido ou já registrado")]
@@ -111,6 +111,7 @@ pub struct Grpc {
     bind: SocketAddr,
     digest: [u8; 32],
     identity: Option<Identity>,
+    client_ca: Option<Certificate>,
     services: Vec<String>,
     routes: Routes,
 }
@@ -131,12 +132,17 @@ impl Grpc {
         match (
             env::var_os("ARARA_GRPC_CERT"),
             env::var_os("ARARA_GRPC_KEY"),
+            env::var_os("ARARA_GRPC_CLIENT_CA"),
         ) {
-            (None, None) => Ok(Some(server)),
-            (Some(cert), Some(key)) => Ok(Some(server.tls(
-                fs::read(cert).map_err(|_| Error::Tls)?,
-                fs::read(key).map_err(|_| Error::Tls)?,
-            ))),
+            (None, None, None) => Ok(Some(server)),
+            (Some(cert), Some(key), ca) => {
+                let cert = fs::read(cert).map_err(|_| Error::Tls)?;
+                let key = fs::read(key).map_err(|_| Error::Tls)?;
+                Ok(Some(match ca {
+                    None => server.tls(cert, key),
+                    Some(ca) => server.mtls(cert, key, fs::read(ca).map_err(|_| Error::Tls)?),
+                }))
+            }
             _ => Err(Error::Tls),
         }
     }
@@ -167,6 +173,7 @@ impl Grpc {
             bind,
             digest: Sha256::digest(token.as_bytes()).into(),
             identity: None,
+            client_ca: None,
             services: vec![HEALTH.to_owned(), SERVICE_NAME.to_owned()],
             routes: Routes::default(),
         })
@@ -176,6 +183,15 @@ impl Grpc {
     pub fn tls(mut self, cert: Vec<u8>, key: Vec<u8>) -> Self {
         self.identity = Some(Identity::from_pem(cert, key));
         self
+    }
+
+    /// Exige um certificado cliente válido para a CA fornecida em PEM.
+    /// O handshake ocorre antes de qualquer RPC, inclusive Health/Check.
+    /// O Bearer continua obrigatório para os métodos protegidos.
+    pub fn mtls(self, cert: Vec<u8>, key: Vec<u8>, client_ca: Vec<u8>) -> Self {
+        let mut server = self.tls(cert, key);
+        server.client_ca = Some(Certificate::from_pem(client_ca));
+        server
     }
 
     /// Adiciona um servidor gerado por `tonic-prost-build`, protegido pelo mesmo Bearer.
@@ -204,14 +220,15 @@ impl Grpc {
             .max_concurrent_streams(128)
             .http2_max_header_list_size(16 * 1024)
             .timeout(Duration::from_secs(30));
+        let mtls = self.client_ca.is_some();
         if let Some(identity) = self.identity {
-            server = server
-                .tls_config(
-                    ServerTlsConfig::new()
-                        .identity(identity)
-                        .timeout(Duration::from_secs(5)),
-                )
-                .map_err(|_| Error::Tls)?;
+            let mut tls = ServerTlsConfig::new()
+                .identity(identity)
+                .timeout(Duration::from_secs(5));
+            if let Some(ca) = self.client_ca {
+                tls = tls.client_ca_root(ca).client_auth_optional(false);
+            }
+            server = server.tls_config(tls).map_err(|_| Error::Tls)?;
         } else if !self.bind.ip().is_loopback() {
             return Err(Error::TlsRequired);
         }
@@ -227,6 +244,7 @@ impl Grpc {
         let metrics = GrpcMonitor(Arc::new(Counters {
             services: self.services,
             serving: AtomicBool::new(true),
+            mtls,
             requests: AtomicU64::new(0),
             errors: AtomicU64::new(0),
         }));
@@ -301,6 +319,7 @@ impl Runtime for Info {
 struct Counters {
     services: Vec<String>,
     serving: AtomicBool,
+    mtls: bool,
     requests: AtomicU64,
     errors: AtomicU64,
 }
@@ -311,6 +330,8 @@ pub struct GrpcMonitor(Arc<Counters>);
 #[derive(Clone, Debug, Serialize)]
 pub struct GrpcSnapshot {
     pub serving: bool,
+    /// Indica que o listener gRPC exige certificados de cliente.
+    pub mtls: bool,
     pub services: Vec<String>,
     pub requests: u64,
     pub errors: u64,
@@ -321,6 +342,7 @@ impl GrpcMonitor {
     pub fn snapshot(&self) -> GrpcSnapshot {
         GrpcSnapshot {
             serving: self.0.serving.load(Relaxed),
+            mtls: self.0.mtls,
             services: self.0.services.clone(),
             requests: self.0.requests.load(Relaxed),
             errors: self.0.errors.load(Relaxed),

@@ -66,7 +66,7 @@ Adapte a tarefa em `examples/jobs.rs` antes de usá-la em produção.
 
 Use Docker com BuildKit e Compose v2.17 ou posterior. O build usa uma cópia
 local do framework, inclusive quando o manifesto aponta para uma tag Git.
-Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.8.
+Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.9.
 O padrão é `../arara`. Use um realm do Keycloak acessível por HTTPS dentro
 dos contêineres. O modo sem autenticação fica desativado no Compose.
 
@@ -114,13 +114,13 @@ com um segredo temporário de 32 bytes em hexadecimal, execute
 `cargo run --example admin` e abra http://127.0.0.1:3107/admin. A API
 gerada aceita apenas Keycloak para o painel em `/admin`.
 
-## Plataforma 0.8
+## Plataforma 0.9
 
 A feature `platform` vem habilitada. Em Linux, instale compiladores C e C++,
 Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
 Para compilar a API sem os módulos da plataforma, use
 `cargo build --no-default-features`. O servidor ativa cada integração
-somente quando configurada. Consulte os [guias da versão](https://github.com/maquineh/arara/tree/v0.8.0/docs).
+somente quando configurada. Consulte os [guias da versão](https://github.com/maquineh/arara/tree/v0.9.0/docs).
 
 - `cargo run --example gateway` inicia uma demonstração em `127.0.0.1:3108`.
   Configure `ARARA_SERVICES` e `ARARA_GATEWAY_ROUTES` para suas rotas.
@@ -144,4 +144,25 @@ o chart `helm/arara` ou os manifestos de `kubernetes/`. Configure a imagem,
 o Keycloak e os Secrets de execução e migração. Revise o SQL do Job de
 planejamento antes de liberar o Job de migração. O Compose básico não
 monta certificados gRPC nem o diretório do diário. Consulte o [guia de
-implantação](https://github.com/maquineh/arara/blob/v0.8.0/docs/kubernetes.md).
+implantação](https://github.com/maquineh/arara/blob/v0.9.0/docs/kubernetes.md).
+
+## Integrações da v0.9
+
+Use Rust 1.89 ou posterior. Para ativar o diário de sagas compartilhado, exporte
+`ARARA_SAGA_SQL=1` e deixe `ARARA_SAGA_PATH` ausente. O schema opcional
+`ARARA_SAGA_SCHEMA` deve existir. Com `ARARA_EVENT_STORE=1`, o servidor
+registra `Inject<EventStores>` para CQRS e Event Sourcing. Execute `plan` e
+`migrate` antes de `serve` com as mesmas opções. O CRUD continua independente
+dos agregados de domínio.
+
+- `ARARA_GRAPHQL=1` ativa a leitura dos recursos em `POST /graphql` com as
+  permissões do CRUD. Veja também `cargo run --example graphql`.
+- `cargo run --example policies` demonstra flags e retentativas. As variáveis
+  `ARARA_FLAGS` e `ARARA_RESILIENCE` aceitam os objetos JSON do modelo de ambiente.
+- `ARARA_ADMIN_CLUSTER=1` exige `ARARA_ADMIN=1`, Keycloak e `ARARA_REDIS_URL`.
+  Use o mesmo `ARARA_ADMIN_CLUSTER_PREFIX` por ambiente e um `ARARA_INSTANCE_ID`
+  diferente por processo ou deixe o identificador automático.
+- O [guia de malha de serviços](https://github.com/maquineh/arara/blob/v0.9.0/docs/mesh.md)
+  cobre Istio, o certificado do cliente gRPC e as credenciais mTLS usadas
+  nas chamadas HTTP de saída. O chart em `deploy/helm/arara` possui as opções
+  `mesh`, `saga.sql` e `eventStore.enabled`.

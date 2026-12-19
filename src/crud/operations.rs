@@ -41,7 +41,7 @@ impl Application {
         auth: Option<Keycloak>,
         tenants: Tenants,
         bind: SocketAddr,
-        #[cfg(feature = "platform")] boxes: Vec<crate::outbox::Outbox>,
+        #[cfg(feature = "platform")] storage: super::platform::Storage,
     ) -> Result<()> {
         let admin = if super::flag("ARARA_ADMIN")? {
             Some(
@@ -51,6 +51,9 @@ impl Application {
         } else {
             None
         };
+        if admin.is_none() && super::flag("ARARA_ADMIN_CLUSTER")? {
+            return Err("ARARA_ADMIN_CLUSTER=1 exige ARARA_ADMIN=1".into());
+        }
         let cache = RedisCache::from_env().await?;
         let options = Options {
             tenants,
@@ -68,7 +71,7 @@ impl Application {
         }
         #[cfg(feature = "platform")]
         let platform =
-            super::platform::Platform::start(&self.title, auth.clone(), discovery.clone(), boxes)
+            super::platform::Platform::start(&self.title, auth.clone(), discovery.clone(), storage)
                 .await?;
         let health = db.clone();
         let mut app = self
@@ -96,13 +99,21 @@ impl Application {
         #[cfg(feature = "platform")]
         let (app, panel) = platform.install(app, panel);
         let app = match panel {
-            Some(admin) => app.merge(admin.router()),
+            Some(admin) => app.merge(admin.cluster_from_env()?.router()),
             None => app,
         };
         self.base = obs.instrument(app);
-        let router = self
-            .assemble(db, auth, cache, options, bus.clone())
-            .into_router();
+        let (app, controllers, specs) =
+            self.assemble(db, auth.clone(), cache, options, bus.clone());
+        #[cfg(feature = "platform")]
+        let app = if super::flag("ARARA_GRAPHQL")? {
+            app.merge(crate::graphql::crud_router(controllers, &specs, auth)?)
+        } else {
+            app
+        };
+        #[cfg(not(feature = "platform"))]
+        drop((controllers, specs));
+        let router = app.into_router();
         let registration = match discovery {
             Some(d) => d.start_registration_from_env().await?,
             None => None,

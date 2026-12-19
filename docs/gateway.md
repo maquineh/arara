@@ -45,6 +45,7 @@ A ausência de `ARARA_GATEWAY_ROUTES` mantém o gateway desativado. A variável 
 | `service` | Nome lógico do serviço. A origem vem do registro confiável |
 | `upstream_path` | Base do caminho de destino. Se omitida, a regra cobre a raiz do serviço. Prefira uma subárvore específica |
 | `methods` | Lista obrigatória entre `GET`, `HEAD`, `POST`, `PUT`, `PATCH` e `DELETE`. Declare `HEAD` separadamente |
+| `flag` | Nome opcional de uma [feature flag](policies.md). A regra é avaliada após autenticação e autorização |
 | `role` | Papel de cliente literal do Keycloak. Obrigatório em rota protegida |
 | `public` | Use `true` apenas para expor uma rota sem autenticação. Incompatível com `role`, `tenant` e `forward_bearer` |
 | `forward_bearer` | Se `true`, envia o Bearer já verificado ao serviço. Desativado por padrão |
@@ -72,7 +73,7 @@ Use `Gateway::from_json` para fornecer as regras no programa. Reserve os prefixo
 
 - O gateway trata APIs HTTP com corpo limitado. Há um limite de 2 MiB por corpo em cada direção e um prazo de dez segundos para receber a entrada. A aplicação pode impor limites menores. Para gRPC, WebSocket e SSE use os servidores ou handlers próprios.
 - O caminho e a query recebidos somam até 8.192 bytes. Os segmentos do caminho aceitam letras e números ASCII, ponto, hífen, sublinhado e til. Segmentos `.` e `..`, barras duplas e escapes percentuais no caminho são recusados. Parâmetros de consulta aceitam percent-encoding. Evite transportar segredos pela URL.
-- Os caminhos de destino que começam com os segmentos `admin`, `metrics` e `gateway` são reservados. Redirecionamentos não são seguidos. O cliente HTTP interno desativa o proxy do ambiente e as retentativas automáticas. Configure origens HTTPS ou HTTP em loopback.
+- Os caminhos de destino que começam com os segmentos `admin`, `metrics` e `gateway` são reservados. Redirecionamentos não são seguidos. O cliente HTTP interno desativa o proxy do ambiente e a repetição automática do transporte. Para habilitar novas tentativas de GET e HEAD por serviço, configure [ARARA_RESILIENCE](policies.md). Configure origens HTTPS ou HTTP em loopback.
 - O destino pode receber `Accept`, `Accept-Language`, `Content-Type`, condicionais HTTP e `Idempotency-Key`. O gateway descarta cookies, campos de encaminhamento e identidade informados pelo cliente e opções indicadas por `Connection`. Um `traceparent` pode ser gerado a partir do [contexto ativo](observability.md). Cabeçalhos de autenticação e tenant seguem apenas as opções da regra.
 - As respostas incluem `Cache-Control: no-store`. O gateway preserva o tipo de conteúdo, validadores, `Allow`, `Retry-After` e os três cabeçalhos de cota do Arara quando aplicáveis. Não repassa cookies, política CORS nem `Location`. O cliente deve obter o ID criado no corpo da resposta.
 - Respostas 4xx do destino preservam o corpo. Uma resposta 5xx conta como falha do serviço e volta com o mesmo status, sem o corpo interno. A ausência de instância, uma falha de descoberta ou um circuito aberto resulta em 503. Falha de transporte, corpo de resposta excessivo, conteúdo codificado ou redirecionamento produz 502. O prazo do circuito produz 504. Um timeout pode ocorrer depois de uma alteração no destino. Verifique a operação ou use idempotência antes de repetir uma escrita.

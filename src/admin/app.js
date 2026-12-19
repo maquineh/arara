@@ -42,6 +42,7 @@ const ms = n => (n > 0 && n < 0.01 ? '< 0,01' : format(n))+' ms';
 const badge = (text, cls='') => node('span','badge '+cls,text);
 const empty = msg => node('p','empty',msg);
 const notes = {
+  instancias:'Indicadores HTTP das réplicas ativas desta aplicação',
   operacoes:'Tráfego desta instância, entrega de eventos e andamento das sagas',
   geral:'Métricas e atividade desta instância',
   http:'Contadores desde a inicialização. Erros correspondem a respostas 5xx.',
@@ -66,12 +67,14 @@ function section() {
 }
 function chart() {
   if (!data || $('traffic').hidden) return;
-  const history = data.http.history;
-  const w = Math.max(230,$('chart').clientWidth-36), h = view === 'http' ? 290 : 194;
+  plotHistory($('chart'),data.http.history,0);
+}
+function plotHistory(target, history, age) {
+  const w = Math.max(230,target.clientWidth-36), h = view === 'http' ? 290 : 194;
   const l = 34, r = w-11, t = 12, b = h-27;
   const ceiling = Math.max(4,Math.ceil(Math.max(...history)/4)*4);
-  const plot = svg('svg',{width:w,height:h,role:'img','aria-label':'Requisições por segundo. Pico de '+Math.max(...history)+'. Último segundo parcial.'});
-  const grad = svg('linearGradient',{id:'area',x1:0,y1:0,x2:0,y2:1});
+  const plot = svg('svg',{width:w,height:h,role:'img','aria-label':'Requisições por segundo. Pico de '+Math.max(...history)+(age?'. Último intervalo há '+age+' s.':'. Último segundo parcial.')});
+  const grad = svg('linearGradient',{id:target.id+'Area',x1:0,y1:0,x2:0,y2:1});
   for (const [offset,opacity] of [[0,.26],[1,.015]]) grad.append(svg('stop',{offset,'stop-color':'#00ad9a','stop-opacity':opacity}));
   plot.append(grad);
   function label(x,y,txt,align) {
@@ -84,25 +87,28 @@ function chart() {
     label(l-10,y+4,format(ceiling*i/4),'end');
     plot.append(svg('path',{d:'M'+l+' '+y+'H'+r,stroke:'#dce6ec','stroke-dasharray':'3 4'}));
   }
-  const x = seconds => r - seconds/60*(r-l);
-  for (let s=60;s>=0;s-=w<420 ? 20 : 10) {
-    label(x(s),h-5,s ? '−'+s+' s' : 'agora',s===0?'end':s===60?'start':'middle');
+  const span=age?Math.max(1,history.length-1):60;
+  const x = seconds => r - seconds/span*(r-l);
+  const ticks=Math.min(span,w<420?3:6);
+  for (let tick=ticks;tick>=0;tick--) {
+    const s=Math.round(span*tick/ticks);
+    label(x(s),h-5,s+age ? '−'+(s+age)+' s' : 'agora',s===0?'end':s===span?'start':'middle');
   }
   const points = history.map((n,i)=>[x(history.length-1-i),b-n/ceiling*(b-t)]);
   const line = 'M'+points.join(' L');
   const y = points.at(-1)[1];
-  plot.append(svg('path',{d:line+' V'+b+' H'+points[0][0]+' Z',fill:'url(#area)'}),
+  plot.append(svg('path',{d:line+' V'+b+' H'+points[0][0]+' Z',fill:'url(#'+target.id+'Area)'}),
               svg('path',{d:line,stroke:'#00a28f','stroke-width':2.5,'stroke-linejoin':'round',fill:'none'}),
               svg('circle',{cx:r,cy:y,r:5,fill:'#00a28f',stroke:'#fff','stroke-width':2}));
   points.forEach(([cx,cy],i) => {
-    const point = svg('rect',{x:cx-(r-l)/120,y:t,width:(r-l)/60,height:b-t,fill:'transparent'});
+    const point = svg('rect',{x:Math.max(l,cx-(r-l)/(span*2)),y:t,width:(r-l)/span*(cx===l||cx===r?0.5:1),height:b-t,fill:'transparent'});
     const title = svg('title',{});
-    const ago = history.length-1-i;
+    const ago = history.length-1-i+age;
     title.textContent = (ago ? 'Há '+ago+' s' : 'Segundo em curso')+' · '+history[i]+' req.';
     point.append(title);
     plot.append(point);
   });
-  $('chart').replaceChildren(plot);
+  target.replaceChildren(plot);
 }
 function metric(title, value, hint, symbol) {
   const k = node('div','kpi'), top = node('div');
@@ -209,7 +215,10 @@ function render() {
   routes(http);
   tasks();
   events();
-  if(view === "operacoes") operations();
+  $('receiver').hidden=!data.cluster;
+  $('receiver').textContent=data.cluster?.id||'';
+  if(view === 'instancias') renderCluster();
+  if(view === 'operacoes') operations();
 }
 function live() {
   $('auto').replaceChildren(icon(automatic?'pause':'play'),automatic?'A cada 5 s':'Retomar');
@@ -229,6 +238,7 @@ function exit(message='') {
   $('signin').querySelector('button').disabled=false;
   for (const id of ['kpis','serviceList','jobList','routeList','eventList','chart','service','busState','uptime','mode','stamp']) $(id).replaceChildren();
   clearOperations();
+  clearCluster();
   $('notice').replaceChildren();
   $('secret').focus();
 }
@@ -298,6 +308,6 @@ $('logout').onclick=$('mobileExit').onclick=()=>exit();
 $('refresh').onclick=()=>load();
 $('auto').onclick=()=>{automatic=!automatic;live();if(automatic) load();};
 window.addEventListener('hashchange',section);
-window.addEventListener('resize',chart);
+window.addEventListener('resize',()=>{chart(); if (view==='instancias' && data) renderCluster();});
 window.addEventListener('pagehide',()=>exit());
 setInterval(()=>{if(automatic && data && !document.hidden && !$('retryDialog').open) load();},5000);

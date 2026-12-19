@@ -1,4 +1,36 @@
-# Validação do Arara 0.8.0
+# Validação do Arara 0.9.0
+
+**290 testes Rust distintos passaram** em Linux com Rust 1.98. Dos 310 testes do workspace, 249 rodaram com todas as features na suíte local e 41 em rodadas de integração externa. Os 20 testes que faltam exigem Oracle Client e uma instância Oracle de teste. As repetições com configurações diferentes não aumentam os totais.
+
+| Execução | Aprovações | Cobertura |
+| --- | ---: | --- |
+| Workspace local | 249 | Inclui GraphQL, flags, resiliência, validações de SQL, painel e geração de projetos |
+| PostgreSQL 17.12 com TLS | 28 | Inclui reservas distribuídas, rejeição de gravações atrasadas, conflitos de versão, projeções, replay e integração atômica com a Outbox |
+| Redis | 8 | Inclui presença das réplicas, média ponderada, separação por aplicação e expiração |
+| RabbitMQ | 2 | Jobs, publicação persistente, grupos, reentrega e tratamento de falhas |
+| Kafka | 1 | Grupos, persistência, retomada de entrega e isolamento de falhas |
+| Descoberta OIDC | 1 | Google, GitLab.com e ambientes de homologação e produção do gov.br |
+| Compose | 1 | Validação das configurações geradas para os dois bancos |
+
+## Contratos da API e operação
+
+O [roteiro da API](testes-api.md) realizou **199 verificações HTTP** usando PostgreSQL, Keycloak 26.4.2, Redis e RabbitMQ locais. Foram 48 verificações de CRUD, 14 de Admin e telemetria, 18 de gateway, 37 de isolamento e cota, 13 de GraphQL e 69 de operação integrada. WebSocket e SSE entregaram 12 notificações e duas réplicas entregaram as dez notificações esperadas via Redis Pub/Sub.
+
+- A consulta GraphQL com um campo permitido e um proibido retornou os dados permitidos, `null` no outro campo e erro com código 403. Os testes também verificaram audiência incorreta, troca de tenant, paginação, aliases, limites e recusa de mutations automáticas.
+- Em PostgreSQL, dois pools disputaram a mesma Saga. O teste cobriu expiração da reserva, recusa de uma gravação atrasada e retomada com compensação. O teste da aplicação gerada confirmou o estado do diário SQL em processos distintos.
+- A projeção CQRS foi reconstruída a partir de 257 eventos. Os testes incluíram concorrência, lacuna no histórico e rollback da gravação conjunta de eventos e Outbox.
+- A aplicação gerada executou três réplicas do Admin com consultas autenticadas. O Chromium 158 verificou os filtros, o controle de acesso, o reenvio da Outbox e a interface em quatro larguras. A [captura do catálogo](instancias.png) corresponde a outra execução local com quatro processos.
+- O cliente Python verificou gRPC com TLS e mTLS. O teste HTTPS de Discovery e Gateway fez duas leituras com certificado e verificou sete cenários de recusa. Consulte o [roteiro de mTLS](mesh.md).
+- A verificação do chart executou quatro perfis de lint estrito e validou 26 recursos contra schemas Kubernetes 1.32. As quatro políticas nos dois perfis da malha passaram nos schemas de CRDs do Istio 1.27.3. As verificações com `istioctl validate` e `istioctl analyze --use-kube=false` foram locais.
+- Passaram a formatação, o Clippy e a documentação com avisos tratados como erros. Os projetos gerados com drivers PostgreSQL e Oracle receberam três recursos e compilaram com os exemplos. Ambos passaram também em `cargo check --no-default-features`.
+
+## Desempenho e limites
+
+Foram 450 mil operações no benchmark em memória e 90 mil requisições HTTP medidas em loopback, sem erros. Com oito clientes, a mediana da vazão foi de 13.544 respostas válidas por segundo. A mediana do p95 das três rodadas foi de 0,807 ms. O [guia de desempenho](performance.md) inclui os resultados brutos, comandos e limites para CI.
+
+A carga usou um catálogo em memória, sem TLS, autenticação ou banco. O gerador e o servidor dividiram uma máquina de desenvolvimento. Os resultados não estimam a capacidade de produção. Não houve construção de imagens em daemon Docker, implantação em Kubernetes ou teste de tráfego em uma malha Istio ativa. As migrations e os fluxos distribuídos ainda precisam de execução em Oracle real.
+
+## Histórico da v0.8.0
 
 **258 testes Rust distintos passaram** em Linux com Rust 1.98. O workspace tem 276 testes, dos quais 53 são de integração externa. Além dos 223 testes da execução padrão com todas as features, passaram 35 testes externos. Os 18 restantes exigem Oracle Client e um banco Oracle de teste.
 

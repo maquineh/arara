@@ -16,6 +16,8 @@ databaseFilesSecret: ""
 tenants: ""
 outbox:
   enabled: false
+eventStore:
+  enabled: false
 
 # Apenas configurações públicas. URLs com senha, tokens e chaves ficam no Secret.
 settings:
@@ -42,7 +44,21 @@ pdb:
 grpc:
   enabled: false
   tlsSecret: ""
+  # O Secret contém ca.crt com as CAs aceitas para certificados de clientes.
+  clientCaSecret: ""
+discovery:
+  # Para mTLS no cliente HTTP de Discovery, use ca.crt, tls.crt e tls.key.
+  tlsSecret: ""
+mesh:
+  # Este perfil exige Istio com injeção de sidecar e uma conta já criada.
+  enabled: false
+  serviceAccount: ""
+  # Identidades completas, por exemplo cluster.local/ns/vendas/sa/checkout.
+  allowedPrincipals: []
 saga:
+  # O diário SQL aceita múltiplas réplicas. O schema vazio usa o padrão da conexão.
+  sql: false
+  schema: ""
   # Um PVC existente para o SQLite exige replicaCount=1 e HPA desativado.
   existingClaim: ""
 ingress:

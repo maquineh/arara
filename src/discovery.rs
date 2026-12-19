@@ -2,12 +2,14 @@
 //! nomes dos serviços são configuração de infraestrutura confiável.
 //! Nunca exponha registro ou escolha de destino a um cliente HTTP.
 
+mod client;
 mod registry;
 pub use registry::{Lease, Registration};
 
 use crate::circuit::{CallError, CircuitBreaker, CircuitPolicy};
+use crate::resilience::{Failure, Policy};
 use registry::Registry;
-use reqwest::{Client, StatusCode, redirect};
+use reqwest::{Client, StatusCode};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,6 +24,10 @@ const BODY_LIMIT: usize = 1024 * 1024;
 pub enum Error {
     #[error("configuração de descoberta inválida")]
     Configuration,
+    #[error("certificados mTLS inválidos, incompletos ou origem sem HTTPS")]
+    Tls,
+    #[error("limite de concorrência do serviço atingido")]
+    Busy,
     #[error("registro de serviços indisponível")]
     Registry,
     #[error("registro de serviços lotado")]
@@ -64,7 +70,8 @@ pub struct Response {
 pub struct Discovery {
     registry: Option<Registry>,
     fixed: Arc<Services>,
-    client: Client,
+    pub(crate) client: Client,
+    policies: Arc<BTreeMap<String, Policy>>,
     policy: CircuitPolicy,
     routes: Arc<Mutex<BTreeMap<String, Route>>>,
 }
@@ -137,8 +144,16 @@ impl Discovery {
     pub fn from_env() -> Result<Option<Self>> {
         let url = setting("ARARA_DISCOVERY_URL")?;
         let services = setting("ARARA_SERVICES")?;
+        let cfg = setting("ARARA_RESILIENCE")?;
+        let tls = [
+            setting("ARARA_MTLS_CA")?,
+            setting("ARARA_MTLS_CERT")?,
+            setting("ARARA_MTLS_KEY")?,
+        ];
         if url.is_none() && services.is_none() {
-            if setting("ARARA_SERVICE_NAME")?.is_some()
+            if cfg.is_some()
+                || tls.iter().any(Option::is_some)
+                || setting("ARARA_SERVICE_NAME")?.is_some()
                 || setting("ARARA_SERVICE_URL")?.is_some()
                 || setting("ARARA_SERVICE_TTL_SECONDS")?.is_some()
             {
@@ -147,13 +162,24 @@ impl Discovery {
             return Ok(None);
         }
         let prefix = setting("ARARA_DISCOVERY_PREFIX")?.unwrap_or_else(|| "arara".into());
-        Self::new(
+        let mut discovery = Self::new(
             url.as_deref(),
             &prefix,
             services.as_deref(),
             CircuitPolicy::default(),
-        )
-        .map(Some)
+        )?;
+        if let Some(raw) = cfg {
+            discovery = discovery.with_resilience(&raw)?;
+        }
+        match tls {
+            [None, None, None] => {}
+            [Some(ca), Some(cert), Some(key)] => {
+                let read = |path| std::fs::read(path).map_err(|_| Error::Tls);
+                discovery = discovery.with_mtls(&read(ca)?, &read(cert)?, &read(key)?)?;
+            }
+            _ => return Err(Error::Tls),
+        }
+        Ok(Some(discovery))
     }
 
     /// `services` aceita pares separados por vírgula. Repita o nome para
@@ -177,15 +203,12 @@ impl Discovery {
         if registry.is_none() && fixed.is_empty() {
             return Err(Error::Configuration);
         }
-        let client = Client::builder()
-            .redirect(redirect::Policy::none())
-            .no_proxy()
-            .build()
-            .map_err(|_| Error::Configuration)?;
+        let client = client::build(None)?;
         Ok(Self {
             registry,
             fixed: Arc::new(fixed),
             client,
+            policies: Arc::default(),
             policy,
             routes: Arc::default(),
         })
@@ -260,9 +283,8 @@ impl Discovery {
         Ok(self.route(name).await?.0)
     }
 
-    /// Faz um GET com rotação, sem proxy, redirecionamentos ou retentativas
-    /// pela aplicação. O prazo inclui a leitura do corpo. Um 4xx é uma resposta
-    /// regular. Falhas de transporte, timeout e 5xx contam no circuito.
+    /// Faz um GET com rotação. Uma política explícita habilita novas
+    /// tentativas para falhas transitórias, com nova escolha de origem.
     pub async fn get(&self, name: &str, path: &str) -> Result<Response> {
         if !path.starts_with('/')
             || path.starts_with("//")
@@ -271,6 +293,34 @@ impl Discovery {
         {
             return Err(Error::Path);
         }
+        match self.resilience(name) {
+            None => self.get_once(name, path).await,
+            Some(policy) => policy
+                .retry(
+                    || self.get_once(name, path),
+                    |e| {
+                        matches!(
+                            e,
+                            Error::Transport
+                                | Error::Timeout
+                                | Error::Server(
+                                    StatusCode::BAD_GATEWAY
+                                        | StatusCode::GATEWAY_TIMEOUT
+                                        | StatusCode::SERVICE_UNAVAILABLE
+                                )
+                        )
+                    },
+                )
+                .await
+                .map_err(|e| match e {
+                    Failure::Busy => Error::Busy,
+                    Failure::Timeout => Error::Timeout,
+                    Failure::Failed(e) => e,
+                }),
+        }
+    }
+
+    async fn get_once(&self, name: &str, path: &str) -> Result<Response> {
         let (mut url, circuit) = self.route(name).await?;
         // set_path conserva a autoridade mesmo com escapes no caminho.
         url.set_path(path);

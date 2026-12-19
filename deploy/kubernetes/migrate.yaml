@@ -60,6 +60,10 @@ spec:
           env:
             - name: ARARA_OUTBOX
               value: "0"
+            - name: ARARA_EVENT_STORE
+              value: "0"
+            - name: ARARA_SAGA_SQL
+              value: "0"
           volumeMounts:
             - name: tmp
               mountPath: /tmp

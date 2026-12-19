@@ -4,6 +4,9 @@ use serde::Serialize;
 use std::{env, path::Path, sync::Arc, time::Duration};
 use tokio::{sync::Mutex, task::spawn_blocking};
 
+#[cfg(feature = "saga-sql")]
+mod sql;
+
 const DDL: &str = "
 CREATE TABLE IF NOT EXISTS arara_sagas_v1 (
     tenant TEXT NOT NULL,
@@ -29,7 +32,14 @@ CREATE INDEX IF NOT EXISTS arara_sagas_status_v1 ON arara_sagas_v1(status);
 ";
 
 #[derive(Clone)]
-pub struct SagaStore(Arc<Mutex<Connection>>);
+pub struct SagaStore(Backend);
+
+#[derive(Clone)]
+enum Backend {
+    Local(Arc<Mutex<Connection>>),
+    #[cfg(feature = "saga-sql")]
+    Sql(sql::Store),
+}
 
 #[derive(Debug, Serialize)]
 pub struct SagaSummary {
@@ -101,7 +111,7 @@ impl SagaStore {
             db.busy_timeout(Duration::from_secs(2))?;
             db.execute_batch("PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;")?;
             db.execute_batch(DDL)?;
-            Ok(Self(Arc::new(Mutex::new(db))))
+            Ok(Self(Backend::Local(Arc::new(Mutex::new(db)))))
         })
         .await
         .map_err(|_| Error::Storage)?
@@ -111,7 +121,12 @@ impl SagaStore {
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let mut db = self.0.clone().lock_owned().await;
+        let db = match &self.0 {
+            Backend::Local(db) => db.clone(),
+            #[cfg(feature = "saga-sql")]
+            Backend::Sql(_) => return Err(Error::Configuration),
+        };
+        let mut db = db.lock_owned().await;
         spawn_blocking(move || work(&mut db))
             .await
             .map_err(|_| Error::Storage)?
@@ -128,6 +143,10 @@ impl SagaStore {
         lease: u64,
     ) -> Result<(State, bool)> {
         let plan: Vec<String> = saga.steps.iter().map(|s| s.name.clone()).collect();
+        #[cfg(feature = "saga-sql")]
+        if let Backend::Sql(db) = &self.0 {
+            return db.claim(key, plan, intent, owner, lease).await;
+        }
         let key = key.clone();
         let owner = owner.to_owned();
         self.with_db(move |db| {
@@ -170,17 +189,17 @@ impl SagaStore {
         owner: &str,
         lease: u64,
     ) -> Result<()> {
+        #[cfg(feature = "saga-sql")]
+        if let Backend::Sql(db) = &self.0 {
+            return db.persist(key, state, owner, lease).await;
+        }
         let body = encode(state)?;
         let key = key.clone();
         let owner = owner.to_owned();
         let active = state.next_step().is_some();
         let status = state.status.name();
         let done = state.outputs.len();
-        let delay = if state.status == Status::Pending {
-            1_i64 << state.attempt.saturating_sub(1).min(8)
-        } else {
-            0
-        };
+        let delay = retry_delay(state);
         self.with_db(move |db| {
             let changed = db.execute(
                 "UPDATE arara_sagas_v1
@@ -204,6 +223,10 @@ impl SagaStore {
         tenant: &str,
         limit: usize,
     ) -> Result<Vec<String>> {
+        #[cfg(feature = "saga-sql")]
+        if let Backend::Sql(db) = &self.0 {
+            return db.ready(workflow, tenant, limit).await;
+        }
         let workflow = workflow.to_owned();
         let tenant = tenant.to_owned();
         self.with_db(move |db| {
@@ -222,6 +245,10 @@ impl SagaStore {
     /// Agrega todos os tenants. O painel não recebe IDs, dados de entrada,
     /// chaves de idempotência ou os resultados das etapas.
     pub async fn snapshot(&self) -> Result<SagaSnapshot> {
+        #[cfg(feature = "saga-sql")]
+        if let Backend::Sql(db) = &self.0 {
+            return db.snapshot().await;
+        }
         self.with_db(|db| {
             let tx = db.transaction()?;
             let mut result = SagaSnapshot::default();
@@ -231,15 +258,7 @@ impl SagaStore {
                 let mut rows = stmt.query([])?;
                 while let Some(row) = rows.next()? {
                     let count = row.get(1)?;
-                    match row.get::<_, String>(0)?.as_str() {
-                        "running" => result.running = count,
-                        "pending" => result.pending = count,
-                        "compensating" => result.compensating = count,
-                        "failed" => result.failed = count,
-                        "completed" => result.completed = count,
-                        "compensated" => result.compensated = count,
-                        _ => return Err(Error::Corrupt),
-                    }
+                    result.record(&row.get::<_, String>(0)?, count)?;
                 }
             }
             let mut recent = tx.prepare(
@@ -260,6 +279,29 @@ impl SagaStore {
             Ok(result)
         })
         .await
+    }
+}
+
+impl SagaSnapshot {
+    fn record(&mut self, status: &str, count: u64) -> Result<()> {
+        match status {
+            "running" => self.running = count,
+            "pending" => self.pending = count,
+            "compensating" => self.compensating = count,
+            "failed" => self.failed = count,
+            "completed" => self.completed = count,
+            "compensated" => self.compensated = count,
+            _ => return Err(Error::Corrupt),
+        }
+        Ok(())
+    }
+}
+
+fn retry_delay(state: &State) -> i64 {
+    if state.status == Status::Pending {
+        1_i64 << state.attempt.saturating_sub(1).min(8)
+    } else {
+        0
     }
 }
 

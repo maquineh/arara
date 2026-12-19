@@ -95,6 +95,7 @@ def exercise(server):
     scripts = ["cli_e2e.py", "admin_e2e.py", "gateway_e2e.py"]
     if os.getenv("ARARA_TENANT_E2E") == "1":
         scripts += ["tenant_e2e.py", "streams_e2e.py", "distributed_e2e.py"]
+    scripts.append("graphql_e2e.py")
     if os.getenv("ARARA_OUTBOX_E2E") == "1":
         scripts.append("platform_e2e.py")
     for name in scripts:

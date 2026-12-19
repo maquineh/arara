@@ -1,7 +1,7 @@
 use crate::{Result, generate, schema::identifier};
 use std::{fs, path::Path};
 
-const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.8.0""#;
+const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.9.0""#;
 
 fn dependency(explicit: Option<&Path>) -> Result<String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -72,7 +72,7 @@ pub fn create(directory: &str, flags: &[String]) -> Result<()> {
 name = "{name}"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 publish = false
 
 [features]
@@ -98,6 +98,14 @@ required-features = ["platform"]
 
 [[example]]
 name = "saga"
+required-features = ["platform"]
+
+[[example]]
+name = "graphql"
+required-features = ["platform"]
+
+[[example]]
+name = "policies"
 required-features = ["platform"]
 
 [dependencies]
@@ -138,6 +146,8 @@ tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "signal"] }}
         include_str!("../../../examples/controllers.rs"),
     )?;
     for (file, source) in [
+        ("graphql.rs", include_str!("../../../examples/graphql.rs")),
+        ("policies.rs", include_str!("../../../examples/policies.rs")),
         ("grpc.rs", include_str!("../../../examples/grpc.rs")),
         ("gateway.rs", include_str!("../../../examples/gateway.rs")),
         ("durable.rs", include_str!("../../../examples/durable.rs")),
@@ -246,6 +256,7 @@ fn kubernetes(dir: &Path, name: &str) -> Result<()> {
         asset!("helm/arara/templates/api.yaml"),
         asset!("helm/arara/templates/job.yaml"),
         asset!("helm/arara/templates/ops.yaml"),
+        asset!("helm/arara/templates/mesh.yaml"),
         asset!("kubernetes/plan.yaml"),
         asset!("kubernetes/migrate.yaml"),
         asset!("kubernetes/api.yaml"),

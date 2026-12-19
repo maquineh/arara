@@ -74,7 +74,11 @@ curl -i http://127.0.0.1:3000/health/ready
 
 Para Kafka, configure o broker externo conforme o [guia de eventos](durable.md) e dispense o perfil `events`. O Compose encaminha as variáveis de gateway e Admin, incluindo `ARARA_GATEWAY_ROUTES` e `ARARA_ADMIN`. O período de encerramento da API é de 60 segundos.
 
-## Adicionar gRPC e o diário de sagas
+## Ativar a v0.9
+
+Para testar o diário de Saga compartilhado e o armazenamento de eventos no banco da API, defina `ARARA_SAGA_SQL=1` e `ARARA_EVENT_STORE=1` antes de `plan` e `migrate`. Mantenha essas opções ao iniciar a API. O Compose encaminha também `ARARA_GRAPHQL`, `ARARA_ADMIN_CLUSTER`, `ARARA_ADMIN_CLUSTER_PREFIX`, `ARARA_INSTANCE_ID`, `ARARA_FLAGS` e `ARARA_RESILIENCE`. O [guia de políticas](policies.md) traz configurações JSON de exemplo. Para ativar o [mTLS](mesh.md), monte os diretórios em modo de leitura e configure os caminhos internos do contêiner.
+
+## Adicionar gRPC e o diário SQLite de sagas
 
 O Compose básico publica somente HTTP. Para habilitar gRPC e Saga, salve o exemplo em `compose.override.yaml` ao lado do `compose.yaml`. Configure `TLS_DIR` como diretório com certificado e chave PEM legíveis pelo UID 10001, `SAGA_DIR` como diretório persistente gravável pelo mesmo UID e `ARARA_GRPC_TOKEN` como segredo aleatório exclusivo. Ambos os diretórios devem existir fora do código-fonte. Use um certificado que corresponda ao endereço de conexão.
 
@@ -98,7 +102,7 @@ Valide com `docker compose config --quiet` e reinicie com `docker compose up -d`
 
 ## Construção com contexto local ou Git
 
-O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v0.8.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
+O Compose usa a pasta do projeto como contexto principal. O segundo contexto, `framework`, aponta para `ARARA_CONTEXT`, com padrão `../arara`. O Dockerfile copia os manifestos e o código necessário do framework e ajusta a dependência Rust dentro da etapa de build. A cópia no host permanece intacta. O projeto gerado com `--git` também usa o checkout local no build Docker. Selecione a mesma tag `v0.9.0` para manter os dois ambientes equivalentes. Credenciais do GitHub não são necessárias dentro do build.
 
 Para construir fora do Compose, execute na pasta do aplicativo com `ARARA_CONTEXT` preenchida.
 

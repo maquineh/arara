@@ -75,10 +75,15 @@ export ARARA_CLI_E2E=1 ARARA_TENANT_E2E=1 ARARA_OUTBOX_E2E=1
 python3 tests/keycloak_e2e.py "$work/target/debug/loja"
 ```
 
+O roteiro básico também executa o [teste GraphQL](../tests/graphql_e2e.py). Com dois tenants, são verificadas consultas parciais, paginação, negação pelo papel, audiência inválida e tentativa de trocar de tenant. O teste da Outbox ativa também o Event Store e valida as tabelas planejadas. A última etapa usa o diário SQL e três servidores com o mesmo Redis. Use um usuário de banco de teste autorizado a criar schemas.
+
 Para incluir o [teste visual](../tests/admin_browser.py) na mesma execução, rode o bloco abaixo **antes** de iniciar o roteiro. Instale `playwright` e `grpcio` no ambiente Python e o Chromium do Playwright ou defina `CHROMIUM_BIN` para o caminho do navegador local.
 
 ```sh
 (cd "$work/loja" && cargo build --locked --example saga --target-dir "$work/target")
+cargo build --locked --no-default-features --features saga-sql,postgres --example saga_sql --target-dir "$work/target"
+export ARARA_SAGA_SQL_EXAMPLE="$work/target/debug/examples/saga_sql"
+export ARARA_CLUSTER_SCREENSHOT="$work/target/instancias.png"
 export ARARA_ADMIN_BROWSER=1
 export ARARA_SAGA_EXAMPLE="$work/target/debug/examples/saga"
 export ARARA_ADMIN_SCREENSHOT="$work/operacoes.png"

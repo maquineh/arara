@@ -4,7 +4,7 @@ Use `arara new` para criar um projeto Rust e `arara generate crud` para acrescen
 
 ## Instalar e criar a primeira API
 
-Com Rust 1.88 ou posterior, execute na raiz deste repositório. Inclua a pasta de binários do Cargo no `PATH`. Para compilar a plataforma no Linux, instale compiladores C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
+Com Rust 1.89 ou posterior, execute na raiz deste repositório. Inclua a pasta de binários do Cargo no `PATH`. Para compilar a plataforma no Linux, instale compiladores C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
 
 ```sh
 cargo install --locked --path crates/arara-cli
@@ -21,7 +21,7 @@ A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco 
 | --- | --- |
 | Caminho absoluto da cópia que instalou a CLI | `arara new loja` |
 | Caminho de outra cópia local | `arara new loja --arara-path ../arara` |
-| Git com tag `v0.8.0` | `arara new loja --git` |
+| Git com tag `v0.9.0` | `arara new loja --git` |
 
 Se a cópia de instalação já não existir, a CLI usa a dependência Git. Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
 
@@ -99,19 +99,27 @@ http.run("127.0.0.1:3000").await?;
 
 Para manter os três comandos e injetar serviços no mesmo servidor, veja [Application::with_app](controllers.md). O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.
 
-## Atualizar para 0.8
+## Atualizar para 0.9
 
-Atualize a dependência do projeto para `v0.8.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
+Atualize a dependência do projeto para `v0.9.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
 
-Nos projetos novos, `default = ["platform"]` e `platform = ["arara/platform"]` ficam em `[features]`. Em um projeto existente, acrescente essas entradas, preservando suas demais features e a dependência com `crud` e o driver do banco. Para uma compilação com os serviços da v0.7, rode `cargo build --no-default-features` e remova as variáveis de ativação da v0.8. A integração automática ocorre no comando `serve`. Quem monta seu próprio servidor pode escolher `gateway`, `grpc`, `durable`, `outbox` e `saga` separadamente no crate `arara`.
+Nos projetos novos, `default = ["platform"]` e `platform = ["arara/platform"]` ficam em `[features]`. Em um projeto existente, acrescente essas entradas, preservando suas demais features e a dependência com `crud` e o driver do banco. Para uma compilação sem a plataforma, rode `cargo build --no-default-features` e desative as opções que a exigem. A CLI, o framework e o projeto gerado passam a exigir Rust 1.89. O ORM mantém o próprio manifesto. A integração automática ocorre no comando `serve`. Quem monta seu próprio servidor pode escolher `gateway`, `grpc`, `durable`, `outbox`, `saga`, `saga-sql`, `graphql`, `flags` e `cqrs` separadamente no crate `arara`.
 
 | Ativação | Efeito |
 | --- | --- |
+| `ARARA_SAGA_SQL=1` | Ativa o [diário distribuído](saga.md) no banco de escrita. Permite `ARARA_SAGA_SCHEMA` e exige que `ARARA_SAGA_PATH` esteja ausente |
+| `ARARA_EVENT_STORE=1` | Instala `Inject<EventStores>` com acesso aos fluxos por tenant. Em modo de tenant único sem schemas, também registra `Inject<EventStore>`. Consulte [CQRS](cqrs.md) |
+| `ARARA_GRAPHQL=1` | Registra `POST /graphql` com leituras dos recursos gerados. Para métodos específicos da aplicação, consulte [GraphQL](graphql.md) |
+| `ARARA_FLAGS` e `ARARA_RESILIENCE` | Configuram [flags e políticas de chamada](policies.md). Em `serve` os handlers da plataforma podem solicitar `Inject<Flags>` |
+| `ARARA_ADMIN_CLUSTER=1` | Ativa a aba de [instâncias](admin.md) com `ARARA_ADMIN=1` e `ARARA_REDIS_URL`. Use um prefixo por ambiente |
+| `ARARA_GRPC_CLIENT_CA` e `ARARA_MTLS_*` | Configuram [mTLS](mesh.md) separadamente no servidor gRPC e nas chamadas HTTP do catálogo |
 | `ARARA_GATEWAY_ROUTES` | Monta as regras sob `/gateway/`. Configure também as origens no [catálogo de serviços](gateway.md) |
 | `ARARA_GRPC_BIND` | Inicia o [servidor gRPC](grpc.md) com token próprio e TLS obrigatório fora de loopback |
 | `ARARA_DURABLE_BACKEND` | Instala `Inject<DurableBus>` com [Kafka ou RabbitMQ](durable.md) |
 | `ARARA_OUTBOX=1` | Inclui `arara_outbox`, `arara_outbox_due` e `arara_inbox` em `plan` e `migrate`. Em `serve` exige um broker configurado e despacha os eventos do [CRUD](outbox.md) |
 | `ARARA_SAGA_PATH` | Abre o diário indicado, registra `Inject<SagaStore>` e permite consultar as [sagas](saga.md) no painel |
+
+Em uma atualização, use as mesmas opções de banco, tenants, Saga SQL, Event Store e Outbox em `plan`, `migrate` e `serve`. As tabelas de eventos são `arara_streams`, `arara_events` e `arara_views`. O diário compartilhado usa `arara_sagas_v2`. Use um ambiente de teste para conferir o SQL antes da aplicação em produção. A troca de backend das sagas não transfere arquivos SQLite automaticamente.
 
 Reserve `/health/live` para a checagem do processo e `/health/ready` para a verificação do banco. Esta última tenta iniciar e desfazer uma transação em até dois segundos e devolve 503 em caso de falha. A saúde do broker é independente dessas respostas. Confira os arquivos em `deploy/kubernetes` e `deploy/helm/arara` no [guia de implantação](kubernetes.md).
 

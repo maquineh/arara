@@ -14,6 +14,10 @@ spec:
       targetPort: http
     {{- if .Values.grpc.enabled }}
     - name: grpc
+      {{- if .Values.mesh.enabled }}
+      # O Tonic já entrega gRPC em TLS. O proxy deve transportar esse fluxo opaco.
+      appProtocol: tcp
+      {{- end }}
       port: 50051
       targetPort: grpc
     {{- end }}
@@ -43,7 +47,38 @@ spec:
   template:
     metadata:
       labels:{{- include "arara.labels" . | nindent 8 }}
+        {{- if .Values.mesh.enabled }}
+        {{- $revision := default .Values.image.tag (.Values.image.digest | trimPrefix "sha256:" | trunc 12) }}
+        app: {{ include "arara.name" . | quote }}
+        version: {{ $revision | trunc 63 | trimAll "-._" | default "unknown" | quote }}
+        service.istio.io/canonical-name: {{ include "arara.name" . | quote }}
+        sidecar.istio.io/inject: "true"
+      annotations:
+        sidecar.istio.io/rewriteAppHTTPProbers: "true"
+        proxy.istio.io/config: '{"holdApplicationUntilProxyStarts":true}'
+        {{- end }}
     spec:{{- include "arara.pod" . | nindent 6 }}
+      {{- if .Values.mesh.enabled }}
+      # Falha antes de iniciar a API se a injeção não registrou o sidecar.
+      initContainers:
+        - name: verify-istio
+          image: {{ include "arara.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec", 'test -n "$ISTIO_STATUS" || { echo "Istio ausente" >&2; exit 1; }']
+          env:
+            - name: ISTIO_STATUS
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['sidecar.istio.io/status']
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+      {{- end }}
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname

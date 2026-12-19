@@ -175,7 +175,7 @@ fn compose_config_resolves_both_backends_and_worker() {
 fn platform_templates_include_helm_and_isolate_migrations() {
     let app = Project::new("postgres", false);
     let dir = app.0.join("loja");
-    for name in ["grpc", "gateway", "saga", "durable"] {
+    for name in ["grpc", "gateway", "saga", "durable", "graphql", "policies"] {
         assert!(
             app.file(&format!("examples/{name}.rs"))
                 .contains("fn main(")
@@ -199,6 +199,23 @@ fn platform_templates_include_helm_and_isolate_migrations() {
     assert!(migration.contains("suspend: true") && migration.contains("loja-ddl"));
     assert!(app.file("deploy/kubernetes/plan.yaml").contains("loja-ddl"));
     assert!(dir.join("deploy/helm/arara/templates/ops.yaml").is_file());
+    assert!(dir.join("deploy/helm/arara/templates/mesh.yaml").is_file());
+    assert!(
+        app.file("deploy/helm/arara/Chart.yaml")
+            .contains("version: 0.9.0")
+    );
+    for setting in [
+        "ARARA_GRAPHQL",
+        "ARARA_FLAGS",
+        "ARARA_SAGA_SQL",
+        "ARARA_EVENT_STORE",
+        "ARARA_ADMIN_CLUSTER",
+        "ARARA_RESILIENCE",
+        "ARARA_MTLS_CERT",
+    ] {
+        assert!(app.file(".env.example").contains(setting));
+        assert!(app.file("compose.yaml").contains(setting));
+    }
     assert!(dir.join("deploy/helm/arara/values.schema.json").is_file());
     let result = Command::new(env!("CARGO_BIN_EXE_arara"))
         .current_dir(&app.0)

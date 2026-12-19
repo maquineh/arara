@@ -4,15 +4,19 @@ resolver = "3"
 
 [package]
 name = "arara"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
 
 [features]
-platform = ["crud", "gateway", "grpc", "outbox", "saga"]
-gateway = ["discovery", "keycloak", "observability"]
+platform = ["crud", "gateway", "grpc", "outbox", "saga-sql", "cqrs", "graphql"]
+saga-sql = ["saga","orm"]
+cqrs = ["orm","dep:sha2"]
+graphql = ["dep:async-graphql","keycloak"]
+flags = ["dep:sha2"]
+gateway = ["flags", "discovery", "keycloak", "observability"]
 grpc = ["dep:http-body", "dep:tonic", "dep:tonic-prost", "dep:tonic-health", "dep:prost", "dep:sha2", "dep:subtle"]
 durable = ["jobs", "dep:rdkafka", "dep:sha2"]
 outbox = ["durable", "orm"]
@@ -40,6 +44,7 @@ oracle = ["dep:arara-db", "arara-db/oracle", "arara-orm?/oracle"]
 orm = ["dep:arara-orm"]
 
 [dependencies]
+async-graphql = { version = "=7.2.1", default-features = false, features = ["dynamic-schema"], optional = true }
 http-body = { version = "1", optional = true }
 tonic = { version = "0.14", features = ["tls-ring", "tls-native-roots"], optional = true }
 tonic-health = { version = "0.14", optional = true }
@@ -90,6 +95,7 @@ arara-db = { path = "crates/arara-db", default-features = false, optional = true
 arara-orm = { path = "crates/arara-orm", default-features = false, optional = true }
 
 [dev-dependencies]
+async-trait = "0.1"
 tokio-tungstenite = "0.29"
 tracing-subscriber = "0.3"
 rsa = { version = "0.9", features = ["sha2"] }
@@ -161,3 +167,27 @@ required-features = ["outbox", "postgres"]
 [[example]]
 name = "saga"
 required-features = ["saga"]
+
+[[example]]
+name = "graphql"
+required-features = ["graphql"]
+
+[[example]]
+name = "cqrs"
+required-features = ["cqrs","postgres"]
+
+[[example]]
+name = "saga_sql"
+required-features = ["saga-sql","postgres"]
+
+[[example]]
+name = "policies"
+required-features = ["flags"]
+
+[[bench]]
+name = "http"
+harness = false
+
+[[example]]
+name = "mtls"
+required-features = ["gateway"]

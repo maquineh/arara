@@ -1,4 +1,4 @@
-//! Sagas orquestradas com diário SQLite local. A identidade de uma execução
+//! Sagas orquestradas com diário SQLite local ou SQL distribuído. A identidade de uma execução
 //! é a combinação de tenant, nome versionado do fluxo e ID de negócio.
 //! Cada efeito externo deve deduplicar a chave de [StepContext].
 //! Consulte `docs/saga.md` para tratamento de efeitos incertos e recuperação.

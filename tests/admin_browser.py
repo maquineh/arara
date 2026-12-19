@@ -101,3 +101,34 @@ def check_page(base, wait_state):
         assert not errors, errors
         print("Admin. Chromium", browser.version, "perfis, sagas, gRPC, gateway e reenvio verificados.")
         browser.close()
+
+
+def check_cluster(base):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"), headless=True,
+                                     args=["--disable-dev-shm-usage", "--disable-gpu"])
+        page = browser.new_page(viewport={"width": 1420, "height": 1120}, locale="pt-BR")
+        page.set_default_timeout(10000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(base + "/admin#instancias")
+        page.fill("#secret", os.environ["E2E_OBSERVER_TOKEN"])
+        page.click("#signin button")
+        page.wait_for_selector("#instanceList tbody tr")
+        rows = page.locator("#instanceList tbody tr")
+        assert rows.count() == 3
+        page.select_option("#instanceFilter", "local")
+        assert rows.count() == 1 and "loja-01" in rows.inner_text()
+        page.select_option("#instanceFilter", "active")
+        page.fill("#instanceSearch", "loja-03")
+        assert rows.count() == 1 and "loja-03" in rows.inner_text()
+        page.fill("#instanceSearch", "")
+        page.select_option("#instanceFilter", "all")
+        for width in (390, 760, 1024, 1420):
+            page.set_viewport_size(dict(width=width, height=1120))
+            assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        if os.getenv("ARARA_CLUSTER_SCREENSHOT"):
+            page.screenshot(path=os.environ["ARARA_CLUSTER_SCREENSHOT"], full_page=True)
+        page.click("#logout")
+        assert not page.inner_text("#instanceList") and not errors
+        browser.close()

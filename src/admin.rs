@@ -1,6 +1,7 @@
 //! Arara Admin. A página é pública e vazia. Dados e comandos exigem Bearer.
 //! Com Keycloak, os papéis de cliente são `arara:admin:read` e `arara:admin:write`.
 //! A permissão de escrita também concede leitura. Veja `docs/admin.md`.
+mod cluster;
 use crate::{
     cron::{self, Scheduler},
     discovery::Discovery,
@@ -15,6 +16,8 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
+use cluster::Cluster;
+pub use cluster::ClusterError;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::time::Instant;
@@ -37,6 +40,7 @@ pub struct Admin {
     started: Instant,
     access: Access,
     metrics: Observability,
+    cluster: Option<Cluster>,
     jobs: Option<Scheduler>,
     catalog: Option<Discovery>,
     bus: Option<EventBus>,
@@ -63,6 +67,7 @@ impl Admin {
             started: Instant::now(),
             access,
             metrics,
+            cluster: None,
             jobs: None,
             catalog: None,
             bus: None,
@@ -259,7 +264,9 @@ impl Admin {
                         concat!(
                             include_str!("admin/app.js"),
                             "\n",
-                            include_str!("admin/operations.js")
+                            include_str!("admin/operations.js"),
+                            "\n",
+                            include_str!("admin/cluster.js")
                         ),
                     )
                 }),
@@ -303,7 +310,13 @@ async fn overview(State(state): State<Admin>, headers: HeaderMap) -> Result<Resp
         },
         None => ("disabled", vec![]),
     };
-    let integrations = state.integrations().await;
+    let cluster = async {
+        match &state.cluster {
+            Some(cluster) => cluster.snapshot().await,
+            None => serde_json::Value::Null,
+        }
+    };
+    let (integrations, cluster) = tokio::join!(state.integrations(), cluster);
     let snapshot = json!({
         "service": state.name,
         "version": env!("CARGO_PKG_VERSION"),
@@ -311,6 +324,7 @@ async fn overview(State(state): State<Admin>, headers: HeaderMap) -> Result<Resp
         "write": access.write,
         "replay": access.replay,
         "integrations": integrations,
+        "cluster": cluster,
         "http": state.metrics.snapshot(),
         "discovery": discovery,
         "services": services,

@@ -14,7 +14,7 @@
     <div class="brand"><img src="/admin/logo.svg" alt="">Arara <small>Admin</small></div>
     <form id="signin" autocomplete="off">
       <h1>Acesso ao painel</h1>
-      <p>Use o token de acesso da aplicação para consultar esta instância.</p>
+      <p>Use o token de acesso da aplicação para consultar os dados de operação.</p>
       <label for="secret">Token de acesso</label>
       <input id="secret" type="password" placeholder="Cole o token sem o prefixo Bearer" required maxlength="32768" autocomplete="off" spellcheck="false">
       <p id="error" role="alert"></p>
@@ -29,6 +29,7 @@
     <div class="label">Monitoramento</div>
     <nav aria-label="Painéis">
       <a href="#geral" data-view="geral"><i data-icon="grid"></i>Visão geral</a>
+      <a href="#instancias" data-view="instancias"><i data-icon="server"></i>Instâncias</a>
       <a href="#operacoes" data-view="operacoes"><i data-icon="flow"></i>Operações</a>
       <a href="#http" data-view="http"><i data-icon="pulse"></i>Tráfego HTTP</a>
       <a href="#servicos" data-view="servicos"><i data-icon="nodes"></i>Serviços</a>
@@ -43,7 +44,7 @@
   <main>
     <header>
       <div class="scope"><i data-icon="layers"></i><span>Aplicação</span><i data-icon="right"></i><b id="service"></b></div>
-      <div class="status"><span id="connection" class="badge"></span><span id="uptime"></span></div>
+      <div class="status"><span id="connection" class="badge"></span><span id="receiver" hidden></span><span id="uptime"></span></div>
     </header>
     <div class="content">
       <div class="heading">
@@ -54,6 +55,38 @@
         </div>
       </div>
       <p id="notice" role="status" hidden></p>
+      <section id="instances" data-in="instancias">
+        <p class="card empty" id="clusterNotice" role="status" hidden></p>
+        <div id="clusterBody">
+          <div id="clusterMetrics" aria-label="Indicadores das instâncias ativas"></div>
+          <div class="cluster-grid">
+            <section class="card">
+              <div class="caption"><h2>Tráfego agregado</h2><span class="quiet" id="clusterWindow"></span></div>
+              <div id="clusterChart"></div>
+            </section>
+            <section class="card">
+              <div class="caption"><h2>Distribuição das requisições</h2><span class="quiet">Acumulado</span></div>
+              <div id="clusterShare"></div>
+            </section>
+            <section class="card wide">
+              <div class="caption">
+                <h2>Réplicas da aplicação</h2>
+                <div class="cluster-controls">
+                  <input type="search" id="instanceSearch" placeholder="Buscar instância" aria-label="Buscar instância" maxlength="128" autocomplete="off">
+                  <select id="instanceFilter" aria-label="Filtrar instâncias">
+                    <option value="all">Todas as instâncias</option>
+                    <option value="active">Ativas</option>
+                    <option value="stale">Com atraso</option>
+                    <option value="local">Esta instância</option>
+                  </select>
+                </div>
+              </div>
+              <div id="instanceList" class="scroll"></div>
+              <p class="cluster-note"><i data-icon="clock"></i><span id="clusterPolicy"></span></p>
+            </section>
+          </div>
+        </div>
+      </section>
       <section id="operations" data-in="operacoes">
         <div id="opMetrics" aria-label="Indicadores das integrações"></div>
         <div class="ops-grid">

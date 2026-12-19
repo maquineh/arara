@@ -76,7 +76,9 @@ impl Catalogo {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3107").await?;
+    let port = env::var("ARARA_ADMIN_DEMO_PORT").map_or(Ok(3107), |s| s.parse::<u16>())?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let address = listener.local_addr()?;
     let metrics = Observability::from_env("catalogo")?;
     let jobs = Scheduler::new();
     let bus = EventBus::from_env(EventHub::default()).await?;
@@ -101,7 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => Discovery::new(
             None,
             "demo",
-            Some("catalogo=http://127.0.0.1:3107"),
+            Some(&format!("catalogo=http://{address}")),
             Default::default(),
         )?,
     };
@@ -123,8 +125,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .controller(Catalogo)
         .get("/health", async || "ok")
-        .merge(panel.router());
-    println!("Arara Admin em http://127.0.0.1:3107/admin");
+        .merge(panel.cluster_from_env()?.router());
+    println!("Arara Admin em http://{address}/admin");
     let result = arara::axum::serve(listener, metrics.instrument(app).into_router())
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

@@ -16,6 +16,8 @@ A aplicação gerada usa a mesma imagem para `plan`, `migrate` e `serve`. O [cha
 | `migrationSecret`, padrão `loja-ddl` | Conexão do mesmo banco com permissão para revisar e aplicar o DDL. Se usar schemas diferentes, mantenha os mesmos schemas e a mesma resolução de nomes da API |
 | `databaseFilesSecret` | Arquivos de confiança compartilhados por API e Jobs, montados em `/etc/arara/db`. Não inclua credenciais administrativas nessa montagem |
 | `grpc.tlsSecret` | Certificado e chave TLS do servidor gRPC nos arquivos `tls.crt` e `tls.key` |
+| `grpc.clientCaSecret` | Arquivo `ca.crt` para exigir certificados dos clientes gRPC |
+| `discovery.tlsSecret` | Arquivos `ca.crt`, `tls.crt` e `tls.key` para o cliente HTTPS do Gateway e Discovery |
 | `ingress.tlsSecret` | Certificado e chave do host HTTPS do Ingress, consumidos pelo controlador |
 
 Para Oracle, prepare a imagem com Instant Client compatível e o carregamento das bibliotecas nativas configurado. Defina `ARARA_ORACLE_DSN` com TCPS, `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD` e `TNS_ADMIN` conforme o [guia de bancos](bancos.md). Se o wallet autenticar o usuário, separe as credenciais de execução e DDL. A montagem compartilhada de certificados serve apenas para arquivos que ambos podem ler.
@@ -38,7 +40,7 @@ settings:
   ARARA_KEYCLOAK_CLIENT_ID: loja
 ```
 
-Rode os comandos na raiz que contém `deploy/`. Confira o YAML e a imagem de todos os recursos. Para múltiplos tenants, crie os schemas e configure, por exemplo, `tenants: "acme:loja_a,bravo:loja_b"` antes dos três passos. A mesma opção `outbox.enabled` controla a tabela da Outbox e o servidor.
+Rode os comandos na raiz que contém `deploy/`. Confira o YAML e a imagem de todos os recursos. Para múltiplos tenants, crie os schemas e configure, por exemplo, `tenants: "acme:loja_a,bravo:loja_b"` antes dos três passos. Use os mesmos valores de `outbox.enabled`, `eventStore.enabled`, `saga.sql` e `saga.schema` nos Jobs e no servidor. Se o perfil Istio estiver ativo, inclua os valores da [malha](mesh.md) já no planejamento.
 
 ```sh
 ns=aplicacoes
@@ -109,6 +111,31 @@ grpc:
 - **gRPC** usa a porta 50051 do Service interno e um Secret TLS montado em `/etc/arara/grpc`. Defina `ARARA_GRPC_TOKEN` no Secret da API. A exposição de gRPC a outros clusters requer gerenciamento de acesso e configuração de HTTP/2 no ponto de entrada.
 - **Painel** usa [Arara Admin](admin.md) em `/admin` com Keycloak. Para Prometheus, configure o token de coleta no Secret. Não publique essas rotas no Ingress aberto.
 
+## Integrações da v0.9
+
+Para usar [Saga distribuída](saga.md) e [CQRS e Event Sourcing](cqrs.md), habilite as opções correspondentes antes do planejamento. O diário SQL usa o mesmo banco de escrita em todas as réplicas. O schema de Saga é opcional e deve existir. Garanta que os dois usuários, de migração e execução, resolvam os mesmos objetos do banco. O chart rejeita combinar SQL com o PVC do SQLite.
+
+```yaml
+saga:
+  sql: true
+  schema: saga_shared
+eventStore:
+  enabled: true
+settings:
+  ARARA_GRAPHQL: "1"
+  ARARA_FLAGS: '{"estoque":true}'
+  ARARA_SERVICES: estoque=https://estoque.example.org
+  ARARA_RESILIENCE: '{"estoque":{"attempts":2,"max_concurrent":32}}'
+  ARARA_ADMIN: "1"
+  ARARA_ADMIN_CLUSTER: "1"
+  ARARA_ADMIN_CLUSTER_PREFIX: loja-prod
+```
+
+- O [GraphQL](graphql.md) expõe consultas em `POST /graphql`. Para acesso via Ingress, inclua o caminho explicitamente depois de configurar a autorização.
+- As flags e o mapa de resiliência são strings JSON em `settings`. Use somente regras públicas. Mantenha os dados sensíveis nos Secrets. Ao mudar variáveis de ambiente, confira a atualização de todos os Pods.
+- O [Admin](admin.md) multi-instância exige `ARARA_REDIS_URL` no Secret de execução. Use um prefixo por ambiente. O chart atribui o nome do Pod a `ARARA_INSTANCE_ID` usando a Downward API.
+- Para [Service Mesh e mTLS](mesh.md), ative o perfil Istio e configure a ServiceAccount e os principais permitidos. A API também aceita certificados de clientes gRPC e identidade de saída HTTPS com ou sem malha.
+
 ## Disponibilidade e isolamento
 
 O perfil padrão cria duas réplicas, um Service ClusterIP na porta 3000 e um PodDisruptionBudget com uma indisponibilidade voluntária permitida. A atualização gradual aceita uma réplica adicional e preserva as existentes até a nova ficar pronta. O encerramento reserva 60 segundos, incluindo cinco segundos antes de SIGTERM. Se trocar a imagem, mantenha `/bin/sleep` ou ajuste o gancho `preStop`.
@@ -146,4 +173,10 @@ saga:
 
 Na raiz do repositório do framework, rode `bash deploy/check.sh` com Helm, Python 3, PyYAML e kubeconform disponíveis no `PATH`. A validação compara os três manifests nativos com o chart, confere os recursos e os Secrets de cada perfil e rejeita combinações incompatíveis. O kubeconform carrega os schemas estritos de Kubernetes 1.32.0. Para outra versão, ajuste `KUBE_VERSION`. Para usar schemas locais, configure `KUBE_SCHEMA_LOCATION` com o padrão de caminhos aceito pelo kubeconform.
 
-Os testes locais usaram Helm 3.18.6 e kubeconform 0.7.0. A verificação dos objetos no cluster de destino, incluindo admission controllers, políticas de rede, portas, permissões, imagens e volumes, permanece uma etapa do ambiente de implantação.
+O script verifica os seletores, identidades, portas e opções dos dois perfis de Istio. O kubeconform avalia apenas os recursos nativos do Kubernetes. Para conferir também os schemas dos recursos Istio, instale `jsonschema` para Python e defina `ISTIO_CRD_FILE` com o caminho do arquivo `crd-all.gen.yaml` do Istio instalado. Para executar a análise local do Istio, defina `ISTIOCTL` com o caminho do executável.
+
+```sh
+ISTIOCTL="$(command -v istioctl)" ISTIO_CRD_FILE=/caminho/crd-all.gen.yaml bash deploy/check.sh
+```
+
+Os testes locais usaram Helm 3.18.6, kubeconform 0.7.0, os CRDs e o cliente istioctl 1.27.3. A verificação dos objetos no cluster de destino, incluindo admission controllers, políticas de rede, portas, permissões, imagens e volumes, permanece uma etapa do ambiente de implantação.

@@ -20,7 +20,7 @@ prefix = "e2e" + secrets.token_hex(6)
 schema = "teste_" + prefix
 broker = os.environ["ARARA_RABBITMQ_TEST_URL"]
 config = {k: v for k, v in os.environ.items() if not k.startswith("E2E_")}
-config.update(ARARA_ADMIN="1", ARARA_BIND="127.0.0.1:0", ARARA_DEV_NO_AUTH="0",
+config.update(ARARA_ADMIN="1", ARARA_EVENT_STORE="1", ARARA_BIND="127.0.0.1:0", ARARA_DEV_NO_AUTH="0",
               ARARA_TENANTS="acme:" + schema, ARARA_OUTBOX="1",
               ARARA_DURABLE_BACKEND="rabbitmq", ARARA_DURABLE_PREFIX=prefix,
               ARARA_DURABLE_GROUPS="default", ARARA_RABBITMQ_URL=broker,
@@ -113,6 +113,7 @@ with TemporaryDirectory() as tmp:
     sql("CREATE SCHEMA @schema")
     plan = run("plan")
     assert plan.returncode == 0 and "arara_outbox" in plan.stdout and "arara_inbox" in plan.stdout
+    assert all(name in plan.stdout for name in ("arara_streams", "arara_events", "arara_views"))
     assert run("serve").returncode != 0
     assert run("migrate").returncode == 0 and "Nenhuma alteração" in run("plan").stdout
     assert run("serve", {k:v for k,v in config.items() if k != "ARARA_DURABLE_BACKEND"}).returncode != 0
@@ -157,4 +158,31 @@ with TemporaryDirectory() as tmp:
     if os.getenv("ARARA_ADMIN_BROWSER") == "1":
         from admin_browser import exercise
         exercise(server, config, http, sql, wait_state)
-print(f"Outbox e Admin. {checks} verificações HTTP, rollback, recuperação após reinício e reenvio autorizado.")
+    del config["ARARA_SAGA_PATH"]
+    config.update(ARARA_ADMIN_CLUSTER="1", ARARA_ADMIN_CLUSTER_PREFIX=prefix,
+                  ARARA_SAGA_SQL="1", ARARA_SAGA_SCHEMA=schema)
+    assert "arara_sagas_v2" in run("plan").stdout
+    assert run("serve").returncode != 0
+    assert run("migrate").returncode == 0 and "Nenhuma alteração" in run("plan").stdout
+    assert run("serve", dict(config, ARARA_ADMIN="0")).returncode != 0
+    assert run("serve", dict(config, ARARA_SAGA_PATH="invalido")).returncode != 0
+    with server(ARARA_INSTANCE_ID="loja-01") as first, server(ARARA_INSTANCE_ID="loja-02") as second, \
+            server(ARARA_INSTANCE_ID="loja-03") as third:
+        for base in [first, second, third]:
+            http(base, view, 403, "READER")
+            http(base, "/produtos?page=1", 200, "READER")
+            http(base, "/produtos", 200, "READER")
+        if example := os.getenv("ARARA_SAGA_SQL_EXAMPLE"):
+            for cmd, target, expected in [("iniciar", first, "pending"), ("retomar", second, "completed")]:
+                subprocess.run([example, cmd, prefix], env=config, timeout=15, check=True, capture_output=True)
+                saga = http(target, view, 200, "OBSERVER")["integrations"]["sagas"]
+                assert saga[expected] == 1, saga
+        time.sleep(5.3)
+        for index, base in enumerate([first, second, third], 1):
+            cluster = http(base, view, 200, "OBSERVER")["cluster"]
+            assert cluster["active"] == 3 and cluster["requests"] >= 6, cluster
+            assert [x["id"] for x in cluster["instances"] if x["local"]] == [f"loja-0{index}"]
+        if os.getenv("ARARA_ADMIN_BROWSER") == "1":
+            from admin_browser import check_cluster
+            check_cluster(first)
+print(f"Outbox e Admin. {checks} verificações HTTP, rollback, reenvio, CQRS, diário SQL e três réplicas do Admin.")

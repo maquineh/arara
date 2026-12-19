@@ -60,3 +60,11 @@ pub mod observability;
 pub mod outbox;
 #[cfg(feature = "saga")]
 pub mod saga;
+
+#[cfg(feature = "cqrs")]
+pub mod cqrs;
+#[cfg(feature = "flags")]
+pub mod flags;
+#[cfg(feature = "graphql")]
+pub mod graphql;
+pub mod resilience;

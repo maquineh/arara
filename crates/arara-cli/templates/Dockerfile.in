@@ -8,6 +8,8 @@ COPY --from=framework /Cargo.toml /framework/
 COPY --from=framework /crates /framework/crates
 COPY --from=framework /src /framework/src
 COPY --from=framework /examples /framework/examples
+COPY --from=framework /benches /framework/benches
+COPY --from=framework /perf /framework/perf
 COPY --from=framework /deploy /framework/deploy
 COPY --from=framework /proto /framework/proto
 # A lista de inclusão em .dockerignore deixa .env e target fora da imagem.

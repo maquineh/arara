@@ -26,14 +26,50 @@ Em uma aplicação criada com `arara new`, use as mesmas variáveis e inicie `ca
 | `ARARA_GRPC_TOKEN` | Segredo exclusivo de serviço, obrigatório ao ativar a porta. Aceita de 32 a 256 caracteres ASCII entre letras, números, `_` e `-`. |
 | `ARARA_GRPC_CERT` | Caminho do arquivo PEM da cadeia do certificado do servidor. |
 | `ARARA_GRPC_KEY` | Caminho do arquivo PEM com a chave privada. |
+| `ARARA_GRPC_CLIENT_CA` | Caminho do pacote PEM de autoridades aceitas para certificados de clientes. Quando presente, ativa mTLS obrigatório. |
 
 O servidor exige TLS quando o IP de escuta está fora de loopback. Configure certificado e chave juntos e faça o cliente confiar na autoridade que assinou o certificado. Em contêineres, monte os dois arquivos a partir de um Secret e use um certificado com o nome DNS do serviço no SAN.
+
+### Exigir certificado de cliente
+
+Para ativar mTLS, defina as três variáveis de arquivo no servidor. Mantenha `ARARA_GRPC_BIND` e `ARARA_GRPC_TOKEN` configurados.
+
+```sh
+export ARARA_GRPC_CERT=/etc/arara/grpc/tls.crt
+export ARARA_GRPC_KEY=/etc/arara/grpc/tls.key
+export ARARA_GRPC_CLIENT_CA=/etc/arara/grpc-client-ca/ca.crt
+```
+
+Em uma aplicação que monta o servidor em Rust, `Grpc::new(nome, bind, token)?.mtls(cert, chave, ca_clientes)` recebe o conteúdo dos arquivos em `Vec<u8>`. O cliente precisa apresentar uma identidade válida para a CA de clientes e confiar na autoridade que emitiu o certificado do servidor. O exemplo abaixo usa um cliente Tonic gerado a partir do contrato do Arara.
+
+```rust
+use arara::grpc::{
+    authorized, tonic::transport::{Certificate, Channel, ClientTlsConfig, Identity},
+    v1::{GetInfoRequest, runtime_client::RuntimeClient},
+};
+
+let tls = ClientTlsConfig::new()
+    .ca_certificate(Certificate::from_pem(std::fs::read("servidores.crt")?))
+    .identity(Identity::from_pem(
+        std::fs::read("cliente.crt")?,
+        std::fs::read("cliente.key")?,
+    ));
+let channel = Channel::from_static("https://catalogo.example.org:50051")
+    .tls_config(tls)?
+    .connect()
+    .await?;
+let mut client = RuntimeClient::new(channel);
+let token = std::env::var("ARARA_GRPC_TOKEN")?;
+let response = client.get_info(authorized(GetInfoRequest {}, &token)?).await?;
+```
+
+O servidor rejeita configuração parcial de certificado, chave ou CA obrigatória e encerra a conexão sem certificado confiável antes do roteamento de qualquer RPC. Todo cliente com cadeia aceita ainda precisa da autorização da aplicação para os métodos protegidos. Use uma CA dedicada ao conjunto de clientes pretendido. O monitor indica mTLS com `snapshot().mtls`. Para combinar esse modo com Istio, consulte [Service Mesh](mesh.md).
 
 ## Contratos e permissões
 
 | RPC | Acesso | Resposta |
 | --- | --- | --- |
-| `grpc.health.v1.Health/Check` | Livre no listener gRPC | Estado do servidor para nome vazio ou do serviço indicado. Um nome desconhecido produz `NOT_FOUND` |
+| `grpc.health.v1.Health/Check` | Dispensa Bearer após o handshake configurado | Estado do servidor para nome vazio ou do serviço indicado. Um nome desconhecido produz `NOT_FOUND` |
 | `grpc.health.v1.Health/Watch` | Bearer | Stream com mudanças de estado, incluindo `NOT_SERVING` durante o encerramento |
 | `arara.v1.Runtime/GetInfo` | Bearer | Nome, versão do Arara, segundos de atividade e serviços registrados |
 | Métodos adicionados por `Grpc::service` | Bearer | Contrato definido pela aplicação |
@@ -73,7 +109,7 @@ sh proto/generate.sh
 cargo test --locked --no-default-features --features grpc --test grpc
 ```
 
-O [teste de interoperabilidade](../tests/grpc_tls.py) usa Python, OpenSSL e um certificado temporário. Gera o cliente Python a partir de `runtime.proto`, abre o servidor Rust com TLS em loopback e valida a recusa sem token e a leitura autorizada da versão.
+O [teste de interoperabilidade](../tests/grpc_tls.py) usa Python, OpenSSL e certificados temporários. Gera o cliente Python a partir de `runtime.proto` e abre o servidor Rust em loopback primeiro com TLS e depois com mTLS. Verifica recusa sem token, consulta autorizada e falhas de configuração. Na fase mTLS, testa também a ausência de certificado e o uso de certificado de outra CA em `Health/Check` e `GetInfo`. Nessas recusas, o cliente pode registrar alertas de TLS no terminal.
 
 ```sh
 python3 -m venv /tmp/arara-grpc-venv

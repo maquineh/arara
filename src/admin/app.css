@@ -197,3 +197,43 @@ dialog div{justify-content:flex-end}
 @media(max-width:1160px){.ops-grid,#opMetrics{gap:12px}.ops-grid{grid-template-columns:minmax(0,1.3fr) minmax(330px,1fr)}}
 @media(max-width:1000px){.ops-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:690px){#opMetrics,.opCounts{grid-template-columns:repeat(2,minmax(0,1fr))}.opCounts{gap:10px}.deliveryLine{font-size:12px}.brokerInfo small{margin:0}}
+#receiver{max-width:20vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#clusterNotice{margin:0 0 18px}
+#clusterMetrics,.cluster-grid{display:grid;gap:18px}
+#clusterMetrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+#clusterMetrics b{overflow-wrap:anywhere}
+.cluster-grid{grid-template-columns:minmax(0,1.45fr) minmax(350px,1fr)}
+#clusterChart{padding:4px 18px 15px;min-height:213px}
+#clusterChart svg{display:block;overflow:visible;max-width:100%}
+#clusterChart text{font-size:11px;fill:var(--muted)}
+#clusterShare,.cluster-controls,.instance-id,.cluster-note,.cluster-legend>div{display:flex;align-items:center;gap:9px}
+#clusterShare{gap:22px;padding:8px 20px 20px;min-height:198px}
+#clusterShare>svg{max-width:45%;width:170px}
+.cluster-legend{min-width:0;flex:1}
+.cluster-legend>div{font-size:12px;padding:6px 0}
+.cluster-legend svg{flex:none}
+.cluster-legend span,.instance-id code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cluster-legend b{font-variant-numeric:tabular-nums;margin-left:auto}
+#instanceSearch,#instanceFilter{border-radius:7px;border:1px solid #d6dfe6;margin:0;font:inherit;font-size:12px;padding:7px 9px;color:var(--ink);background:white;height:32px}
+#instanceSearch{width:170px}
+#instanceSearch::placeholder{color:var(--muted)}
+#instanceList td:nth-child(2),#instanceList th:nth-child(2){text-align:left}
+#instanceList td{padding-block:14px}
+.instance-id code{max-width:240px}
+.cluster-note{border-top:1px solid var(--line);padding:14px 20px;font-size:12px}
+.cluster-note svg{width:15px;height:15px}
+@media(max-width:1160px){
+ #clusterMetrics,.cluster-grid{gap:12px}
+ #clusterShare{gap:12px;padding-inline:14px}
+ .cluster-grid{grid-template-columns:minmax(0,1.2fr) minmax(330px,1fr)}
+}
+@media(max-width:1000px){.cluster-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:690px){
+ #clusterMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #instances .caption{flex-wrap:wrap}
+ .cluster-controls{width:100%}
+ #instanceSearch{width:0;min-width:0;flex:1}
+ .cluster-note{padding:12px}
+ #clusterShare{min-height:auto}
+ #receiver{display:none}
+}

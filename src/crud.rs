@@ -143,7 +143,7 @@ impl Application {
         cache: Option<RedisCache>,
         options: Options,
     ) -> App {
-        self.assemble(db, Some(auth), cache, options, None)
+        self.assemble(db, Some(auth), cache, options, None).0
     }
 
     fn assemble(
@@ -153,7 +153,7 @@ impl Application {
         cache: Option<RedisCache>,
         options: Options,
         bus: Option<EventBus>,
-    ) -> App {
+    ) -> (App, Router, Vec<Resource>) {
         let mut app = self.base.service(options.hub.clone());
         if !options.tenants.enabled() {
             app = app.orm(db.clone());
@@ -170,21 +170,23 @@ impl Application {
             hub: options.hub,
             tickets: Default::default(),
         });
+        let mut controllers = Router::new();
         for registration in self.resources {
-            app = app.merge((registration.router)(runtime.clone()));
+            controllers = controllers.merge((registration.router)(runtime.clone()));
             specs.push(registration.spec);
         }
-        app.merge(openapi::crud_router(
+        let app = app.merge(controllers.clone()).merge(openapi::crud_router(
             &runtime.title,
             &specs,
             runtime.auth.is_some(),
             runtime.tenants.enabled(),
             runtime.limiter.is_some(),
-        ))
+        ));
+        (app, controllers, specs)
     }
 
     /// Executa `plan`, `migrate` ou `serve`. Sem argumento, inicia o serviço.
-    /// A inicialização nunca aplica DDL.
+    /// O comando serve nunca altera o esquema do PostgreSQL ou Oracle.
     pub async fn run(self, db: Database) -> Result<()> {
         let mut args = env::args().skip(1);
         let command = args.next().unwrap_or_else(|| "serve".into());
@@ -198,20 +200,24 @@ impl Application {
             targets.push(Tenant::single());
         }
         #[cfg(feature = "platform")]
-        let boxes = platform::outboxes(&db, &targets)?;
+        let storage = platform::Storage::new(&db, &targets)?;
         #[cfg(not(feature = "platform"))]
         if flag("ARARA_OUTBOX")?
+            || flag("ARARA_SAGA_SQL")?
+            || flag("ARARA_EVENT_STORE")?
             || (command == "serve"
-                && [
-                    "ARARA_GATEWAY_ROUTES",
-                    "ARARA_GRPC_BIND",
-                    "ARARA_DURABLE_BACKEND",
-                    "ARARA_SAGA_PATH",
-                ]
-                .iter()
-                .any(|key| env::var_os(key).is_some()))
+                && (flag("ARARA_GRAPHQL")?
+                    || [
+                        "ARARA_FLAGS",
+                        "ARARA_GATEWAY_ROUTES",
+                        "ARARA_GRPC_BIND",
+                        "ARARA_DURABLE_BACKEND",
+                        "ARARA_SAGA_PATH",
+                    ]
+                    .iter()
+                    .any(|key| env::var_os(key).is_some())))
         {
-            return Err("ative a feature platform para usar as integrações da v0.8".into());
+            return Err("ative a feature platform para usar as integrações da plataforma".into());
         }
         for tenant in targets {
             for item in &self.resources {
@@ -220,13 +226,8 @@ impl Application {
             }
         }
         #[cfg(feature = "platform")]
-        for outbox in &boxes {
-            let plan = if command == "migrate" {
-                outbox.migrate().await?
-            } else {
-                outbox.plan().await?
-            };
-            pending |= check_plan(&command, plan)?;
+        {
+            pending |= storage.prepare(&command).await?;
         }
         if command != "serve" {
             if !pending {
@@ -256,7 +257,7 @@ impl Application {
             tenants,
             bind,
             #[cfg(feature = "platform")]
-            boxes,
+            storage,
         )
         .await
     }

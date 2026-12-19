@@ -4,7 +4,7 @@ A feature `durable` oferece `arara::durable::DurableBus`. Cada barramento usa um
 
 ## Executar em desenvolvimento
 
-Use um broker descartável. Para compilar a feature em Linux, instale um compilador C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib. O `rdkafka-sys` compila a librdkafka a partir do código-fonte. A CLI da v0.8 habilita a feature `platform` por padrão e já inclui o [exemplo](../examples/durable.rs).
+Use um broker descartável. Para compilar a feature em Linux, instale um compilador C e C++, Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib. O `rdkafka-sys` compila a librdkafka a partir do código-fonte. A CLI da v0.9 habilita a feature `platform` por padrão e já inclui o [exemplo](../examples/durable.rs).
 
 **RabbitMQ** precisa de um vhost em que a credencial possa declarar filas duráveis, publicar e consumir. Informe a URL por variável de ambiente. No exemplo local a conta guest é restrita ao loopback.
 

@@ -2,6 +2,8 @@
 
 A feature `discovery` fornece dois módulos. `arara::discovery` reúne destinos definidos pela aplicação e registros temporários no Redis. `arara::circuit` protege operações assíncronas, inclusive chamadas que usam um cliente próprio.
 
+A partir da v0.9, `Discovery::from_env` também lê as [políticas de resiliência](policies.md) e as [credenciais de cliente mTLS](mesh.md). Para configuração em Rust, use `with_resilience` e `with_mtls` antes de clonar o catálogo ou registrá-lo na aplicação.
+
 ## Rodar o exemplo local
 
 O [exemplo](../examples/discovery.rs) abre um catálogo com `GET /health` na porta 3101 e um gateway na porta 3100. Para testar sem Redis, use a configuração estática.

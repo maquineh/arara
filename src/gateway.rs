@@ -7,6 +7,7 @@ use crate::{
     keycloak::{Denied, Keycloak},
     observability::inject_context,
 };
+use crate::{flags::Flags, resilience::Failure as PolicyError};
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -15,7 +16,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::any,
 };
-use reqwest::{Client, redirect, retry};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -55,6 +55,7 @@ struct Rule {
     #[serde(default)]
     upstream_path: String,
     role: Option<String>,
+    flag: Option<String>,
     #[serde(default)]
     public: bool,
     #[serde(default)]
@@ -85,7 +86,7 @@ struct Inner {
     routes: Vec<Route>,
     discovery: Discovery,
     auth: Option<Keycloak>,
-    client: Client,
+    flags: Flags,
 }
 
 #[derive(Clone)]
@@ -140,6 +141,10 @@ impl Rule {
                     "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
                 ) || !methods.insert(m)
             })
+            || self
+                .flag
+                .as_ref()
+                .is_some_and(|key| !crate::flags::valid_name(key))
             || self.public == self.role.is_some()
             || self.role.as_ref().is_some_and(|role| {
                 !(1..=128).contains(&role.len())
@@ -183,7 +188,8 @@ impl Gateway {
             return Ok(None);
         };
         let raw = raw.to_str().ok_or(Error::Configuration)?;
-        Self::from_json(auth, discovery.ok_or(Error::MissingDiscovery)?, raw).map(Some)
+        let flags = Flags::from_env().map_err(|_| Error::Configuration)?;
+        Self::with_flags(auth, discovery.ok_or(Error::MissingDiscovery)?, raw, flags).map(Some)
     }
 
     /// Cada prefixo exige um papel de cliente ou a opção explícita `public: true`.
@@ -192,6 +198,16 @@ impl Gateway {
         auth: Option<Keycloak>,
         discovery: Discovery,
         raw: &str,
+    ) -> Result<Self, Error> {
+        Self::with_flags(auth, discovery, raw, Flags::default())
+    }
+
+    /// As regras podem exigir uma flag adicional, avaliada após a autorização.
+    pub fn with_flags(
+        auth: Option<Keycloak>,
+        discovery: Discovery,
+        raw: &str,
+        flags: Flags,
     ) -> Result<Self, Error> {
         if raw.len() > 64 * 1024 {
             return Err(Error::Configuration);
@@ -218,22 +234,16 @@ impl Gateway {
                 denied: AtomicU64::new(0),
             });
         }
-        let client = Client::builder()
-            .no_proxy()
-            .redirect(redirect::Policy::none())
-            .retry(retry::never())
-            .no_gzip()
-            .no_brotli()
-            .no_deflate()
-            .no_zstd()
-            .build()
-            .map_err(|_| Error::Client)?;
         Ok(Self(Arc::new(Inner {
             routes,
             discovery,
             auth,
-            client,
+            flags,
         })))
+    }
+
+    pub fn flags(&self) -> &Flags {
+        &self.0.flags
     }
 
     pub fn snapshot(&self) -> Vec<RouteStatus> {
@@ -315,6 +325,11 @@ impl Gateway {
         }
         let path = rule.target(parts.uri.path())?;
         let mut headers = request_headers(source, parts.version)?;
+        let allowed = |tenant, subject| {
+            rule.flag
+                .as_deref()
+                .is_none_or(|key| self.0.flags.enabled(key, tenant, subject))
+        };
         if let Some(role) = &rule.role {
             let auth = self.0.auth.as_ref().ok_or(Denied::Unauthorized)?;
             let user = auth.authorize_client(source, role).await?;
@@ -326,13 +341,21 @@ impl Gateway {
                 value.set_sensitive(true);
                 headers.insert(header::AUTHORIZATION, value);
             }
-            if rule.tenant {
+            let tenant = if rule.tenant {
                 let tenant = tenant_id(source)?;
                 if !user.has_client_role(&format!("tenant:{tenant}")) {
                     return Err(Denied::Forbidden.into());
                 }
                 headers.insert("x-tenant-id", source["x-tenant-id"].clone());
+                Some(tenant)
+            } else {
+                None
+            };
+            if !allowed(tenant, Some(&user.sub)) {
+                return Err(StatusCode::NOT_FOUND.into());
             }
+        } else if !allowed(None, None) {
+            return Err(StatusCode::NOT_FOUND.into());
         }
         let body = timeout(Duration::from_secs(10), to_bytes(body, LIMIT))
             .await
@@ -341,30 +364,57 @@ impl Gateway {
         if matches!(parts.method, Method::GET | Method::HEAD) && !body.is_empty() {
             return Err(StatusCode::BAD_REQUEST.into());
         }
-        let (mut url, circuit) = self
-            .0
-            .discovery
-            .route(&rule.service)
-            .await
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-        url.set_path(&path);
-        url.set_query(parts.uri.query());
         inject_context(&mut headers);
-        let request = self
-            .0
-            .client
-            .request(parts.method, url)
-            .headers(headers)
-            .body(body);
-        circuit
-            .call(|| forward(request))
-            .await
-            .map_err(|e| match e {
+        let discovery = &self.0.discovery;
+        let attempt = || async {
+            let (mut url, circuit) = discovery
+                .route(&rule.service)
+                .await
+                .map_err(|_| CallError::Open)?;
+            url.set_path(&path);
+            url.set_query(parts.uri.query());
+            let request = discovery
+                .client
+                .request(parts.method.clone(), url)
+                .headers(headers.clone())
+                .body(body.clone());
+            circuit.call(|| forward(request)).await
+        };
+        let result = match discovery.resilience(&rule.service) {
+            None => attempt().await,
+            Some(policy) => {
+                let outcome = if matches!(parts.method, Method::GET | Method::HEAD) {
+                    policy
+                        .retry(attempt, |error| {
+                            matches!(
+                                error,
+                                CallError::Timeout
+                                    | CallError::Failed(
+                                        StatusCode::BAD_GATEWAY
+                                            | StatusCode::SERVICE_UNAVAILABLE
+                                            | StatusCode::GATEWAY_TIMEOUT
+                                    )
+                            )
+                        })
+                        .await
+                } else {
+                    policy.once(attempt).await
+                };
+                match outcome {
+                    Ok(response) => Ok(response),
+                    Err(PolicyError::Busy) => return Err(StatusCode::SERVICE_UNAVAILABLE.into()),
+                    Err(PolicyError::Timeout) => return Err(StatusCode::GATEWAY_TIMEOUT.into()),
+                    Err(PolicyError::Failed(e)) => Err(e),
+                }
+            }
+        };
+        result.map_err(|e| {
+            Failure::Status(match e {
                 CallError::Timeout => StatusCode::GATEWAY_TIMEOUT,
                 CallError::Open => StatusCode::SERVICE_UNAVAILABLE,
                 CallError::Failed(status) => status,
             })
-            .map_err(Failure::Status)
+        })
     }
 }
 

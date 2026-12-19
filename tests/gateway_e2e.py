@@ -60,9 +60,13 @@ rules = [
     dict(rule, prefix=write, methods=["POST", "PUT", "DELETE"], role="produtos:write"),
     dict(rule, prefix="/gateway/retido", forward_bearer=False),
     dict(rule, prefix="/gateway/unidade", tenant=True),
+    dict(rule, prefix="/gateway/piloto", flag="v2"),
+    dict(rule, prefix="/gateway/futuro", flag="futuro", tenant=True),
 ]
 with server(config) as dest:
     params = dict(config, ARARA_ADMIN="1", ARARA_GATEWAY_ROUTES=json.dumps(rules),
+                  ARARA_FLAGS='{"v2":true,"futuro":{"enabled":true,"tenants":["bravo"]}}',
+                  ARARA_RESILIENCE='{"estoque":{"max_concurrent":8,"attempts":2}}',
                   ARARA_SERVICES=f"estoque=http://127.0.0.1:{dest}")
     with server(params) as front:
         call("GET", read, 401)
@@ -73,6 +77,9 @@ with server(config) as dest:
         call("GET", "/gateway/retido", 401, "READER")
         call("GET", "/gateway/unidade", 400, "READER")
         call("GET", "/gateway/unidade", 403, "READER", tenant="bravo")
+        call("GET", "/gateway/piloto", 200, "READER")
+        call("GET", "/gateway/futuro", 403, "READER", tenant="bravo")
+        call("GET", "/gateway/futuro", 404, "READER", tenant="acme")
         record = {"nome": "Café", "preco": 1200, "ativo": True}
         saved = call("POST", write, 201, "WRITER", record)
         suffix = "/" + str(saved["id"])

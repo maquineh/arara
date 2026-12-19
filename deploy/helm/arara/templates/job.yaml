@@ -14,6 +14,9 @@ spec:
   template:
     metadata:
       labels:{{- include "arara.labels" . | nindent 8 }}
+        {{- if .Values.mesh.enabled }}
+        sidecar.istio.io/inject: "false"
+        {{- end }}
     spec:{{- include "arara.pod" . | nindent 6 }}
       restartPolicy: Never
       containers:

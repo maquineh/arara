@@ -1,0 +1,9 @@
+{"errors":0,"method":"GET","p50_ns":3866,"p95_ns":5458,"p99_ns":17256,"path":"/ping","rps":164377,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"GET","p50_ns":4396,"p95_ns":5048,"p99_ns":6049,"path":"/produtos/42","rps":202453,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"POST","p50_ns":4998,"p95_ns":5949,"p99_ns":9274,"path":"/cotacao","rps":177811,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"GET","p50_ns":4246,"p95_ns":4697,"p99_ns":5619,"path":"/ping","rps":210875,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"GET","p50_ns":4227,"p95_ns":4937,"p99_ns":5689,"path":"/produtos/42","rps":233220,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"POST","p50_ns":3826,"p95_ns":5569,"p99_ns":6650,"path":"/cotacao","rps":189843,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"GET","p50_ns":2874,"p95_ns":3045,"p99_ns":3726,"path":"/ping","rps":309679,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"GET","p50_ns":3205,"p95_ns":4928,"p99_ns":5939,"path":"/produtos/42","rps":234533,"samples":50000,"version":"0.9.0","warmup":2000}
+{"errors":0,"method":"POST","p50_ns":4967,"p95_ns":5539,"p99_ns":6410,"path":"/cotacao","rps":183553,"samples":50000,"version":"0.9.0","warmup":2000}

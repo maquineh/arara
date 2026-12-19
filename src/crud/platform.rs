@@ -3,8 +3,10 @@ use super::{Database, Keycloak, Result, Tenant};
 use crate::{
     App,
     admin::Admin,
+    cqrs::{EventStore, EventStores},
     discovery::Discovery,
     durable::DurableBus,
+    flags::Flags,
     gateway::Gateway,
     grpc::{Grpc, Running},
     outbox::{Dispatcher, Outbox},
@@ -19,16 +21,76 @@ pub(super) struct Platform {
     durable: Option<DurableBus>,
     dispatcher: Option<Dispatcher>,
     sagas: Option<SagaStore>,
+    stores: Option<EventStores>,
+    single: Option<EventStore>,
+    flags: Flags,
 }
 
-pub(super) fn outboxes(db: &Database, targets: &[Tenant]) -> Result<Vec<Outbox>> {
-    if !super::flag("ARARA_OUTBOX")? {
-        return Ok(vec![]);
+/// O mesmo conjunto de tabelas é verificado e usado em tempo de execução.
+pub(super) struct Storage {
+    boxes: Vec<Outbox>,
+    stores: Vec<EventStore>,
+    shared: Option<SagaStore>,
+    single: bool,
+}
+
+impl Storage {
+    pub(super) fn new(db: &Database, targets: &[Tenant]) -> Result<Self> {
+        let mut boxes = vec![];
+        let mut stores = vec![];
+        let outbox = super::flag("ARARA_OUTBOX")?;
+        let events = super::flag("ARARA_EVENT_STORE")?;
+        for tenant in targets {
+            if outbox {
+                boxes.push(Outbox::new(db.clone(), tenant.id(), tenant.schema())?);
+            }
+            if events {
+                stores.push(EventStore::new(db.clone(), tenant.id(), tenant.schema())?);
+            }
+        }
+        Ok(Self {
+            boxes,
+            stores,
+            shared: SagaStore::from_sql_env(db.clone())?,
+            single: targets.len() == 1 && targets[0].schema().is_none(),
+        })
     }
-    targets
-        .iter()
-        .map(|tenant| Ok(Outbox::new(db.clone(), tenant.id(), tenant.schema())?))
-        .collect()
+
+    pub(super) async fn prepare(&self, command: &str) -> Result<bool> {
+        let mut pending = false;
+        let apply = command == "migrate";
+        for queue in &self.boxes {
+            pending |= super::check_plan(
+                command,
+                if apply {
+                    queue.migrate().await?
+                } else {
+                    queue.plan().await?
+                },
+            )?;
+        }
+        for store in &self.stores {
+            pending |= super::check_plan(
+                command,
+                if apply {
+                    store.migrate().await?
+                } else {
+                    store.plan().await?
+                },
+            )?;
+        }
+        if let Some(journal) = &self.shared {
+            pending |= super::check_plan(
+                command,
+                if apply {
+                    journal.migrate().await?
+                } else {
+                    journal.plan().await?
+                },
+            )?;
+        }
+        Ok(pending)
+    }
 }
 
 impl Platform {
@@ -36,15 +98,38 @@ impl Platform {
         title: &str,
         auth: Option<Keycloak>,
         discovery: Option<Discovery>,
-        boxes: Vec<Outbox>,
+        storage: Storage,
     ) -> Result<Self> {
+        let Storage {
+            boxes,
+            stores,
+            shared,
+            single,
+        } = storage;
+        let single = if single {
+            stores.first().cloned()
+        } else {
+            None
+        };
+        let stores = if stores.is_empty() {
+            None
+        } else {
+            Some(EventStores::new(stores)?)
+        };
         let gateway = Gateway::from_env(auth, discovery)?;
+        let flags = match &gateway {
+            Some(g) => g.flags().clone(),
+            None => Flags::from_env()?,
+        };
         let grpc = Grpc::from_env(title)?;
         let durable = DurableBus::from_env_for(title).await?;
         if !boxes.is_empty() && durable.is_none() {
             return Err("ARARA_OUTBOX=1 exige ARARA_DURABLE_BACKEND em serve".into());
         }
-        let sagas = SagaStore::from_env().await?;
+        let sagas = match shared {
+            Some(s) => Some(s),
+            None => SagaStore::from_env().await?,
+        };
         let grpc = match grpc {
             Some(server) => Some(server.start().await?),
             None => None,
@@ -59,10 +144,20 @@ impl Platform {
             durable,
             dispatcher,
             sagas,
+            stores,
+            single,
+            flags,
         })
     }
 
     pub(super) fn install(&self, mut app: App, mut panel: Option<Admin>) -> (App, Option<Admin>) {
+        app = app.service(self.flags.clone());
+        if let Some(stores) = &self.stores {
+            app = app.service(stores.clone());
+        }
+        if let Some(store) = &self.single {
+            app = app.service(store.clone());
+        }
         if let Some(gateway) = &self.gateway {
             app = app.service(gateway.clone()).merge(gateway.router());
             panel = panel.map(|admin| admin.gateway(gateway.clone()));

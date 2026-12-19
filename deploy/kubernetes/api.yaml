@@ -112,6 +112,10 @@ spec:
           env:
             - name: ARARA_OUTBOX
               value: "0"
+            - name: ARARA_EVENT_STORE
+              value: "0"
+            - name: ARARA_SAGA_SQL
+              value: "0"
             - name: ARARA_BIND
               value: "0.0.0.0:3000"
             - name: ARARA_DEV_NO_AUTH

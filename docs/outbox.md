@@ -4,7 +4,7 @@ O objetivo é manter a gravação de negócio e o registro do evento na mesma tr
 
 ## Ativar nas APIs da CLI
 
-A CLI 0.8 habilita a feature `platform` por padrão nos projetos gerados. O fluxo de outbox depende de `ARARA_OUTBOX=1`. Configure o banco e os tenants como faria para o [CRUD](cli.md). Use uma janela exclusiva de implantação para o DDL, especialmente no Oracle, onde a criação de objetos pode confirmar a transação.
+A CLI 0.9 habilita a feature `platform` por padrão nos projetos gerados. O fluxo de outbox depende de `ARARA_OUTBOX=1`. Configure o banco e os tenants como faria para o [CRUD](cli.md). Use uma janela exclusiva de implantação para o DDL, especialmente no Oracle, onde a criação de objetos pode confirmar a transação.
 
 ```sh
 export ARARA_OUTBOX=1

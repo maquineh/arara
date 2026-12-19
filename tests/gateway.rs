@@ -395,3 +395,94 @@ async fn protected_route_authenticates_before_body_or_discovery() {
     let admin = serde_json::to_string(stats).unwrap();
     assert!(!admin.contains("itens:write") && !admin.contains("127.0.0.1"));
 }
+
+#[tokio::test]
+async fn discovery_and_gateway_retry_only_safe_requests() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = count.clone();
+    let server = start(Router::new().route(
+        "/",
+        any(move |req: Request| {
+            let n = seen.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if req.method() != axum::http::Method::GET || n.is_multiple_of(2) {
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::OK
+                }
+            }
+        }),
+    ))
+    .await;
+    let d = discover(&format!("catalogo={}", server.url))
+        .with_resilience(r#"{"catalogo":{"attempts":3,"max_concurrent":1,"backoff_ms":1}}"#)
+        .unwrap();
+    assert_eq!(d.get("catalogo", "/").await.unwrap().status, 200);
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+    let g = Gateway::from_json(None, d.clone(), &json!([rule()]).to_string()).unwrap();
+    let path = "/gateway/itens";
+    assert_eq!(dispatch(&g, request(path)).await.status(), 200);
+    assert_eq!(count.load(Ordering::SeqCst), 4);
+    assert_eq!(
+        dispatch(&g, Request::post(path).body(Body::from("x")).unwrap())
+            .await
+            .status(),
+        503
+    );
+    assert_eq!(count.load(Ordering::SeqCst), 5);
+    let result = d
+        .resilience("catalogo")
+        .unwrap()
+        .once(|| async { Ok::<_, ()>(dispatch(&g, request(path)).await.status()) })
+        .await;
+    assert_eq!(result, Ok(StatusCode::SERVICE_UNAVAILABLE));
+    assert_eq!(count.load(Ordering::SeqCst), 5);
+}
+
+#[tokio::test]
+async fn timeout_releases_bulkhead_and_invalid_configuration_fails() {
+    let server = start(Router::new().route(
+        "/",
+        get(|| async {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            "ok"
+        }),
+    ))
+    .await;
+    let base = discover(&format!("catalogo={}", server.url));
+    for json in [
+        r#"{"catalogo":{"attempts":15}}"#,
+        r#"{"catalogo":{"typo":10}}"#,
+        r#"{"x y":{}}"#,
+    ] {
+        assert!(base.clone().with_resilience(json).is_err());
+    }
+    let d = base
+        .with_resilience(r#"{"catalogo":{"timeout_ms":30,"total_ms":55,"max_concurrent":1}}"#)
+        .unwrap();
+    let g = Gateway::from_json(None, d.clone(), &json!([rule()]).to_string()).unwrap();
+    assert_eq!(dispatch(&g, request("/gateway/itens")).await.status(), 504);
+    assert_eq!(d.resilience("catalogo").unwrap().available(), 1);
+}
+
+#[tokio::test]
+async fn disabled_flags_do_not_proxy_or_accept_spoofed_attributes() {
+    let server = start(Router::new().route("/", get(|| async { "ok" }))).await;
+    let d = discover(&format!("catalogo={}", server.url));
+    let mut cfg = rule();
+    cfg["flag"] = json!("beta");
+    let g = Gateway::from_json(None, d, &json!([cfg]).to_string()).unwrap();
+    let call = || {
+        Request::get("/gateway/itens")
+            .header("x-tenant-id", "acme")
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(dispatch(&g, call()).await.status(), 404);
+    g.flags()
+        .replace(r#"{"beta":{"enabled":true,"tenants":["acme"]}}"#)
+        .unwrap();
+    assert_eq!(dispatch(&g, call()).await.status(), 404);
+    g.flags().replace(r#"{"beta":true}"#).unwrap();
+    assert_eq!(dispatch(&g, call()).await.status(), 200);
+}
