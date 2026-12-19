@@ -1,0 +1,13 @@
+/target/
+/.env
+/.env.*
+!/.env.example
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.pem
+*.key
+*.p12
+*.log

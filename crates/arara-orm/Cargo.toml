@@ -1,0 +1,27 @@
+[package]
+name = "arara-orm"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "ORM assíncrono para PostgreSQL e Oracle, independente do Arara Web"
+
+[features]
+default = ["postgres"]
+postgres = ["arara-db/postgres", "dep:tokio-postgres", "rust_decimal/db-tokio-postgres"]
+oracle = ["arara-db/oracle", "dep:oracle"]
+
+[dependencies]
+arara-db = { path = "../arara-db", default-features = false }
+arara-orm-derive = { path = "../arara-orm-derive" }
+tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
+thiserror = "2"
+async-trait = "0.1"
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+rust_decimal = { version = "1", default-features = false, features = ["std"] }
+tokio-postgres = { version = "0.7", optional = true, features = ["with-chrono-0_4"] }
+oracle = { version = "0.6.3", features = ["chrono"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }

@@ -1,0 +1,73 @@
+[workspace]
+members = ["crates/arara-db", "crates/arara-orm", "crates/arara-orm-derive"]
+resolver = "3"
+
+[package]
+name = "arara"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
+publish = false
+
+[features]
+default = ["auth"]
+auth = [
+    "dep:async-trait", "dep:base64", "dep:hmac", "dep:openidconnect",
+    "dep:reqwest", "dep:rusqlite", "dep:sha2", "dep:subtle",
+]
+openid2 = ["auth", "dep:chrono"]
+postgres = ["dep:arara-db", "arara-db/postgres", "arara-orm?/postgres"]
+oracle = ["dep:arara-db", "arara-db/oracle", "arara-orm?/oracle"]
+orm = ["dep:arara-orm"]
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["net", "time", "rt-multi-thread", "macros", "sync", "signal"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6.7", features = ["compression-gzip", "cors", "catch-panic", "limit", "timeout"] }
+tracing = "0.1"
+rand = "0.8"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+
+# Autenticação
+async-trait = { version = "0.1", optional = true }
+base64 = { version = "0.22", optional = true }
+chrono = { version = "0.4", optional = true }
+hmac = { version = "0.12", optional = true }
+openidconnect = { version = "4.1", features = ["accept-string-booleans"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"], optional = true }
+rusqlite = { version = "0.37", features = ["bundled"], optional = true }
+sha2 = { version = "0.10", optional = true }
+subtle = { version = "2", optional = true }
+
+# Os mesmos pools são usados pelo framework e pelo ORM.
+arara-db = { path = "crates/arara-db", default-features = false, optional = true }
+arara-orm = { path = "crates/arara-orm", default-features = false, optional = true }
+
+[dev-dependencies]
+tracing-subscriber = "0.3"
+rsa = { version = "0.9", features = ["sha2"] }
+
+[[example]]
+name = "postgres"
+required-features = ["postgres"]
+
+[[example]]
+name = "oracle"
+required-features = ["oracle"]
+
+[[example]]
+name = "login"
+required-features = ["auth"]
+
+# Reduz o tempo de criação de chaves efêmeras nos testes.
+[profile.dev.package.num-bigint-dig]
+opt-level = 2
+
+[[example]]
+name = "orm_api"
+required-features = ["orm"]

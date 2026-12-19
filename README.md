@@ -1,2 +1,176 @@
-# arara
-Microframework Rust inspirado no Sinatra e Arara ORM independente, com PostgreSQL e Oracle.
+# Arara 0.3.0
+
+Microframework web em Rust com rotas inspiradas no Sinatra, middlewares, login OpenID Connect e vínculo de identidades. Esta versão inclui o **Arara ORM** como biblioteca opcional. O HTTP continua funcionando sozinho. Quem precisa apenas do ORM pode usar [arara-orm](crates/arara-orm) em outro projeto, sem Axum e sem o login do Arara.
+
+## Experimente os cinco recursos da v0.3
+
+O [catálogo de produtos](docs/catalogo.md) demonstra a sequência completa. Ele cria categorias, produtos e variantes, normaliza nomes antes da gravação, insere itens em lotes e consulta a árvore de relações antes e depois de restaurar um produto.
+
+| Recurso | API e guia |
+| --- | --- |
+| AutoMigrate | [`plan_migration` e `auto_migrate`](docs/automigrate.md) para prévia do SQL e atualização aditiva do esquema |
+| Exclusão lógica | [`soft_delete`, `only_deleted`, `with_deleted`, `restore` e `force_delete`](docs/ciclo.md) |
+| Hooks | [`Hooks` para validar ou transformar dados e cancelar a operação](docs/ciclo.md) |
+| Lotes | [`create_in_batches`, `save_in_batches`, `update_in_batches` e `delete_in_batches`](docs/lotes.md) |
+| Preload aninhado | [`Preload` com subplanos tipados para 1:1, 1:N, N:1 e N:N](docs/preload.md) |
+
+Com `ARARA_POSTGRES_URL` configurada para um banco descartável e exclusivo, rode os comandos da raiz desta distribuição. A primeira chamada apenas consulta o catálogo. A segunda cria as tabelas. A última demonstra o CRUD e reverte os dados da demonstração. As tabelas permanecem disponíveis para repetir o teste.
+
+```sh
+cargo run --locked -p arara-orm --example catalogo -- postgres plan
+cargo run --locked -p arara-orm --example catalogo -- postgres up
+cargo run --locked -p arara-orm --example catalogo -- postgres demo
+```
+
+O [roteiro Oracle](docs/catalogo.md) usa a feature `oracle` e o cliente OCI. No Oracle a validação externa ainda depende de um servidor e do cliente nativo. Confira os [resultados e comandos de validação](docs/validacao.md).
+
+## Atualização da v0.2
+
+Mantenha as migrations aplicadas e seus checksums. Modelos sem `hooks` ou `soft_delete` continuam com o comportamento anterior. Para ativar exclusão lógica em uma tabela existente, adicione uma coluna de data opcional e marque o campo no modelo. Antes de começar a excluir, atualize todos os leitores e escritores que acessam a tabela. Aplicações antigas ainda podem mostrar registros marcados ou executar DELETE físico. O [guia do ORM](docs/orm.md) orienta a atualização.
+
+O [teste HTTP da versão 0.3](tests/orm_v3.rs) mostra o uso de `arara::orm` e `App::orm`, valida o rollback de um lote inválido e testa o preload de filhos e netos. A API de estoque abaixo continua como exemplo de migrations versionadas.
+
+## Comece pela API de estoque
+
+O exemplo usa categorias e produtos para mostrar o CRUD e o carregamento de relações em lote. Cada movimento atualiza o saldo e grava o extrato na mesma transação. O [roteiro de teste](docs/api-orm.md) repete uma referência e mostra como verificar o rollback.
+
+Use Rust estável, um esquema de desenvolvimento exclusivo e as [variáveis do banco](docs/bancos.md). Para PostgreSQL defina `ARARA_POSTGRES_URL` antes de executar os comandos abaixo. A etapa `up` cria as tabelas do exemplo. O servidor escuta apenas em `127.0.0.1:3103` e não exige login.
+
+```sh
+export ARARA_ORM_BACKEND=postgres
+cargo run --locked --no-default-features --features orm,postgres --example orm_api -- up
+cargo run --locked --no-default-features --features orm,postgres --example orm_api -- serve
+```
+
+Para Oracle, use `ARARA_ORM_BACKEND=oracle` e `--features orm,oracle`. Consulte o [guia Oracle](docs/oracle-orm.md) para configurar o cliente nativo. A validação com servidor Oracle ainda está pendente.
+
+Para integrar em outra aplicação, use `App::new().orm(db)` e receba `Extension<Database>` nos handlers. Crie o `Database` a partir de um clone do pool do driver já existente. A aplicação pode compartilhar o mesmo pool entre o ORM, o repositório de identidades e as operações SQL diretas. Veja [o exemplo executável](examples/orm_api.rs).
+
+## Uso independente
+
+O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.3.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
+
+As [migrations da biblioteca](migrations) demonstram o cadastro de livros. A API de estoque possui histórico e migrations próprios. O banco de identidades usa os arquivos de [sql](sql).
+
+## Demonstração local sem credenciais
+
+Use Rust estável com Cargo, compilador C e linker. A primeira compilação baixa dependências e pode demorar. Na raiz do projeto execute o comando abaixo.
+
+```sh
+cargo run --locked --example login -- --demo
+```
+
+Abra [http://127.0.0.1:3000](http://127.0.0.1:3000) no mesmo computador. Use exatamente esse endereço para que os cookies e os retornos coincidam.
+
+1. Clique em **Testar rota protegida**. Sem sessão, o resultado deve ser 401.
+2. Entre com **Aurora**. Confira o **ID da conta** e teste a rota novamente. O resultado deve ser 200.
+3. Clique em **Vincular Rio** e confira os dois provedores vinculados.
+4. Saia e entre com **Rio**. O ID local deve continuar igual, e a resposta de `/privado` deve indicar `rio`.
+
+![Tela da demonstração local](docs/demo.png)
+
+A demonstração sobe dois servidores OIDC fictícios em portas locais dinâmicas. Eles usam assinatura RSA, chaves efêmeras, Discovery, JWKS, PKCE e autorização automática. O banco é SQLite em memória. Tudo se encerra com Ctrl+C. Nunca exponha o modo de demonstração à rede.
+
+## Primeira API
+
+Para experimentar apenas HTTP, execute `cargo run --locked --no-default-features --example hello`. Abra [a rota de exemplo](http://127.0.0.1:3000/ola/Raphael). Pare a demonstração de login antes, pois ambas usam a porta 3000.
+
+```rust
+use arara::{App, Json, Path};
+use serde_json::json;
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    App::new()
+        .get("/ola/:nome", |Path(nome): Path<String>| async move {
+            Json(json!({ "mensagem": format!("Olá, {nome}!") }))
+        })
+        .run("127.0.0.1:3000").await
+}
+```
+
+Para consumir de outra aplicação Rust, coloque os dois projetos lado a lado. Use uma dependência local no Cargo.toml da aplicação.
+
+```toml
+[dependencies]
+arara = { path = "../arara-v0.3.0", features = ["orm", "postgres"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde_json = "1"
+```
+
+| Perfil | Como habilitar | Conteúdo |
+| --- | --- | --- |
+| HTTP enxuto | `--no-default-features` | Rotas, filtros, middlewares e integração com Axum |
+| Padrão | `auth` | Login OIDC, vínculos, sessões, SQLite e contrato IdentityStore |
+| OpenID 2.0 | `--features openid2` | Provedor legado previamente cadastrado e verificação direta |
+| PostgreSQL | `--features postgres` | Pool assíncrono, parâmetros, transações e TLS |
+| Oracle | `--features oracle` | Pool OCI, trabalho bloqueante isolado e transações |
+| Arara ORM | `--features orm,postgres` ou `--features orm,oracle` | Mapeamento de modelos, CRUD, relações, transações e migrations |
+| Todos | `--all-features` | Dois drivers na mesma aplicação, com repositório de identidade selecionável |
+
+Os drivers são independentes de `auth`. Para escolher ambos sem autenticação use `--no-default-features --features postgres,oracle`. No Linux, PostgreSQL usa TLS nativo e pode exigir `libssl-dev` e `pkg-config`. Para acessar Oracle em execução, instale e configure o cliente nativo.
+
+## Rotas e filtros
+
+| API | Uso |
+| --- | --- |
+| `.get`, `.post`, `.put`, `.patch`, `.delete`, `.head`, `.options` | Aceitam `/usuarios/:id`, `/arquivos/*resto` e a sintaxe nativa do Axum |
+| `.before(f)` | Recebe Request e retorna Ok(request) ou Err(response) para encerrar a cadeia |
+| `.after(f)` | Recebe e devolve Response |
+| `.middleware(f)` | Recebe Request e Next e pode envolver `next.run(request).await` |
+| `.merge(router)`, `.mount("/api", router)` | Incorporam rotas e grupos com filtros locais |
+| `.fallback(f)` | Personaliza o tratamento de rotas desconhecidas |
+| `.body_limit(bytes)`, `.timeout(duration)` | Ajustam os limites de 2 MiB e 30 segundos |
+| `.cors_origin("https://ui.example.org")?` | Habilita uma origem exata com credenciais. Repita para outras origens confiáveis |
+| `.into_router()` | Entrega um roteador para testes, servidor próprio ou desligamento coordenado |
+
+Os filtros globais recebem a requisição na ordem de registro e devolvem a resposta na ordem inversa. Um filtro que interrompe o fluxo pula os filtros internos. O núcleo gera um ID de requisição, registra método, modelo da rota, status e duração via `tracing`, trata pânico e inclui cabeçalhos de segurança. A compactação gzip exclui respostas privadas, com `no-store` ou com `Set-Cookie`. Configure um subscriber para ver os eventos. Confira [o exemplo mínimo](examples/hello.rs) e [os testes HTTP](tests/http.rs).
+
+## Login e autorização
+
+O exemplo [login.rs](examples/login.rs) lê as variáveis descritas em [.env.example](.env.example). Com configuração real, omita `--demo`. O arquivo de variáveis é um modelo, sem carregamento automático. Não comite credenciais.
+
+O trecho abaixo monta uma rota que aceita qualquer sessão e outra que exige login diretamente pelo gov.br. O vínculo de uma conta gov.br com outra identidade mantém o provedor de entrada da sessão atual.
+
+```rust
+use arara::{App, Json, Router, auth::{Auth, AuthError, User}, axum::{Extension, routing::get}};
+
+fn rotas(auth: Auth) -> Result<App, AuthError> {
+    let perfil = Router::new().route("/perfil", get(
+        |Extension(user): Extension<User>| async move { Json(user) }
+    ));
+    let servico = Router::new().route("/servico", get(|| async { "Acesso pelo gov.br" }));
+    Ok(App::new()
+        .merge(auth.routes())
+        .merge(auth.protect(perfil))
+        .merge(auth.require_provider("govbr", servico)?))
+}
+```
+
+Use o middleware em grupos já montados e acrescente verificações de negócio para cada operação. Login pelo GitLab identifica o usuário. O acesso a projetos e grupos ainda precisa de uma decisão própria.
+
+## Bancos de dados
+
+Os exemplos de banco aceitam `GET /dobro/21` e devolvem `{"resultado":42}`. Configure as variáveis do banco antes de executar. Eles não dependem da tabela de identidades.
+
+```sh
+cargo run --locked --features postgres --example postgres
+# http://127.0.0.1:3101/dobro/21
+cargo run --locked --features oracle --example oracle
+# http://127.0.0.1:3102/dobro/21
+```
+
+Para persistir os vínculos, aplique uma vez a migração do banco selecionado e defina `ARARA_STORE=postgres` ou `ARARA_STORE=oracle`. Execute `cargo run --locked --features postgres --example login` ou use a feature `oracle`. Sem essas opções, o exemplo configurado usa um arquivo SQLite local. Os vínculos sobrevivem a reinícios quando o banco e a chave HMAC são preservados. As sessões ficam na memória de cada processo.
+
+## Guias
+
+- [Provedores, callbacks, sessão e segurança](docs/login.md)
+- [Perfil fechado de OpenID Authentication 2.0](docs/openid2.md)
+- [Pools, SQL parametrizado, erros e transações](docs/bancos.md)
+- [Migrações e contrato dos vínculos](docs/identidades-sql.md)
+- [Resultados e comandos de validação](docs/validacao.md)
+- [Arara ORM com ou sem servidor HTTP](docs/orm.md)
+- [API de estoque e roteiro de verificação](docs/api-orm.md)
+- [Relacionamentos e preloads](docs/relacionamentos.md)
+- [Migrations e recuperação de falhas](docs/migrations.md)
+- [Mapeamento de tipos no Oracle](docs/oracle-orm.md)

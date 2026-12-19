@@ -1,0 +1,125 @@
+:root {
+  --ink:#102e2d;
+  --muted:#526862;
+  --green:#006554;
+  --line:#d8e2db;
+  font:16px/1.5 Inter, "Segoe UI", system-ui, sans-serif;
+  color:var(--ink);
+  background:#f7f8f2;
+}
+* { box-sizing:border-box }
+body {
+  width:min(1080px, calc(100% - 100px));
+  min-height:100vh;
+  min-height:100svh;
+  margin:0 auto;
+  display:flex;
+  flex-direction:column;
+}
+header, footer, .brand, .mode, #actions, .option, #test {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+header { padding:32px 0 42px }
+.brand { gap:9px; font-size:27px; letter-spacing:-1.2px; font-weight:780 }
+.mode, footer { font-size:13px; color:var(--muted); font-weight:500 }
+.mode { gap:10px }
+.mode::before {
+  content:"";
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#0e8766;
+  box-shadow:0 0 0 4px #e0eee0;
+}
+main {
+  margin:auto 0;
+  display:grid;
+  grid-template-columns:48% 1fr;
+  background:white;
+  border-radius:26px;
+  border:1px solid #e5e9df;
+  overflow:hidden;
+  box-shadow:0 18px 54px -36px #2547403d;
+}
+.art { position:relative; min-height:clamp(515px,52vw,580px); background:#9fd4c1 }
+.art svg { position:absolute; width:100%; height:100%; inset:0 }
+section { padding:50px clamp(40px,6vw,86px); align-self:center; min-width:0 }
+.eyebrow {
+  color:var(--green);
+  font-size:12px;
+  line-height:1.5;
+  font-weight:700;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+}
+h1 { font-size:clamp(32px,3.65vw,46px); line-height:1.12; margin:12px 0 14px; letter-spacing:-.05em; font-weight:690 }
+p { margin:0; color:var(--muted) }
+#intro { line-height:1.65 }
+#providers { display:grid; gap:12px; margin-top:28px }
+button, a, summary { cursor:pointer; color:inherit; font:inherit; text-decoration:none; background:none; border:0; padding:0 }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline:3px solid #ed9f3d; outline-offset:4px }
+.option {
+  width:100%;
+  min-height:64px;
+  border-radius:13px;
+  border:1px solid #c6d3ce;
+  padding:14px 22px;
+  font-weight:620;
+  letter-spacing:-.01em;
+  text-align:left;
+  gap:17px;
+  transition:background .18s, border-color .18s;
+}
+.option span { flex:1; overflow-wrap:anywhere }
+.option svg { width:26px; height:26px; flex-shrink:0 }
+.option:not(.linked)::after { content:"→"; font-size:22px; line-height:1; color:var(--green); font-weight:400 }
+.option:not(.linked):hover { border-color:#338973; background:#f6fbf7 }
+.linked { border-color:transparent; background:#f0f6ee }
+.linked small { color:var(--green); font-size:13px; font-weight:550 }
+.linked small::before { content:"✓ "; font-weight:700 }
+#actions { gap:20px; font-size:14px; color:var(--green); align-items:baseline }
+#actions:not(:empty) { margin-top:21px }
+details { min-width:0 }
+pre,code { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px }
+code { display:block; margin-top:8px }
+pre { padding:12px; border-radius:9px; background:#f0f6ee; margin-bottom:0 }
+.logout { font-weight:600 }
+#check { margin-top:29px; border-top:1px solid var(--line); padding-top:24px }
+#test { font-size:14px; font-weight:590; color:var(--green); gap:9px }
+#test:hover, summary:hover, .logout:hover { text-decoration:underline; text-underline-offset:4px }
+#result { font-size:14px }
+#result:not(:empty) { margin-top:11px }
+#result details { margin-top:6px }
+footer { padding:36px 0 }
+.icons { position:absolute }
+@media (max-width:960px) {
+  body { width:calc(100% - 54px) }
+  main { grid-template-columns:44% 1fr }
+  section { padding:40px 35px }
+  .option { padding:12px 15px; gap:12px }
+}
+@media (max-width:750px) {
+  body { width:min(460px,calc(100% - 32px)) }
+  header { padding:20px 0 22px }
+  .brand { font-size:23px; gap:6px }
+  .brand svg { width:30px; height:30px }
+  .mode, footer { font-size:12px }
+  main { grid-template-columns:1fr; border-radius:21px }
+  .art { min-height:0; height:clamp(160px,48vw,220px); overflow:hidden }
+  .art svg { height:auto; top:50%; transform:translateY(-33%) }
+  section { padding:27px 24px 30px }
+  h1 { margin:8px 0 11px }
+  #intro { font-size:15px }
+  #providers { margin-top:21px }
+  .option { min-height:55px; font-size:15px }
+  .option svg { width:23px; height:23px }
+  #check { padding-top:20px; margin-top:22px }
+  footer { padding:25px 0 }
+}
+@media (max-width:365px) {
+  section { padding:24px 18px }
+  .mode, footer, .linked small { font-size:11px }
+  .option { gap:8px; padding:10px }
+}

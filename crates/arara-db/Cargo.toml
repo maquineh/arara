@@ -1,0 +1,22 @@
+[package]
+name = "arara-db"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "Pools de conexão do ecossistema Arara, independentes de HTTP"
+
+[features]
+default = ["postgres"]
+postgres = ["dep:tokio-postgres", "dep:deadpool-postgres", "dep:postgres-native-tls", "dep:native-tls"]
+oracle = ["dep:oracle"]
+
+[dependencies]
+tokio = { version = "1", features = ["time","sync","rt"] }
+thiserror = "2"
+url = "2"
+tokio-postgres = { version = "0.7", optional = true }
+deadpool-postgres = { version = "0.14", optional = true }
+postgres-native-tls = { version = "0.5", optional = true }
+native-tls = { version = "0.2", optional = true }
+oracle = { version = "0.6.3", features = ["chrono"], optional = true }

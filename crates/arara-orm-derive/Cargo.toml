@@ -1,0 +1,15 @@
+[package]
+name = "arara-orm-derive"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "Derive Model para Arara ORM"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"
