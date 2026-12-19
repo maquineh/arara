@@ -1,0 +1,12 @@
+#![forbid(unsafe_code)]
+
+mod api;
+
+use arara::{crud::Application, db::@PROVIDER@, orm::Database};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let db = Database::from_@DB@(@PROVIDER@::from_env().await?);
+    let app = api::register(Application::new("@APP@"));
+    app.run(db).await
+}

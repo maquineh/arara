@@ -1,16 +1,20 @@
 [workspace]
-members = ["crates/arara-db", "crates/arara-orm", "crates/arara-orm-derive"]
+members = ["crates/arara-db", "crates/arara-orm", "crates/arara-orm-derive", "crates/arara-cli"]
 resolver = "3"
 
 [package]
 name = "arara"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
 
 [features]
+crud = ["orm", "swagger", "keycloak", "redis"]
+swagger = ["dep:flate2"]
+keycloak = ["dep:jsonwebtoken", "dep:reqwest", "dep:base64"]
+redis = ["dep:redis", "dep:sha2", "dep:rustls"]
 orm-telemetry = ["orm", "arara-orm/telemetry"]
 default = ["auth"]
 auth = [
@@ -31,8 +35,14 @@ tracing = "0.1"
 rand = "0.8"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 url = "2"
+
+# APIs geradas
+jsonwebtoken = { version = "9.3", default-features = false, optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12"], optional = true }
+redis = { version = "0.32", default-features = false, features = ["tokio-rustls-comp", "tls-rustls-webpki-roots", "connection-manager"], optional = true }
+flate2 = { version = "1", optional = true }
 
 # Autenticação
 async-trait = { version = "0.1", optional = true }

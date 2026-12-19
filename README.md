@@ -1,8 +1,54 @@
-# Arara 0.4.0
+# Arara 0.5.0
 
-Microframework web em Rust com rotas inspiradas no Sinatra, middlewares, login OpenID Connect e vínculo de identidades. Esta versão inclui o **Arara ORM** como biblioteca opcional. O HTTP continua funcionando sozinho. Quem precisa apenas do ORM pode usar [arara-orm](crates/arara-orm) em outro projeto, sem Axum e sem o login do Arara.
+O Arara é um microframework Rust com rotas inspiradas no Sinatra. A CLI cria uma aplicação para PostgreSQL ou Oracle e gera uma API por recurso, com DTOs validados, documentação interativa e permissões do Keycloak. O Redis é opcional. O [Arara ORM 0.4.0](crates/arara-orm) continua independente do framework.
 
-## Novidades da v0.4
+## Gerar uma API de produtos
+
+Com Rust 1.88 ou posterior, instale a CLI na raiz do repositório e crie o projeto em uma pasta vizinha.
+
+```sh
+cargo install --locked --path crates/arara-cli
+cd ..
+arara new loja --db postgres
+cd loja
+arara generate crud produto nome:string:min=2:max=120 preco:i64:min=0 ativo:bool
+cargo check
+```
+
+Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v0.5.0` do repositório privado.
+
+Exporte as [variáveis de conexão](docs/bancos.md) indicadas em `.env.example`. O aplicativo lê o ambiente do processo. Para PostgreSQL, informe `ARARA_POSTGRES_URL`. Em um banco de desenvolvimento exclusivo, revise o SQL antes de aplicar as mudanças.
+
+```sh
+cargo run -- plan
+cargo run -- migrate
+ARARA_DEV_NO_AUTH=1 cargo run -- serve
+```
+
+O modo sem autenticação só aceita loopback. Use-o sem proxy nem túnel. Abra [Swagger UI](http://127.0.0.1:3000/docs) e experimente `POST /produtos` com o JSON abaixo. O servidor devolve 201 e o identificador gerado. Use esse identificador em `GET`, `PUT` ou `DELETE /produtos/{id}`. A lista paginada fica em `GET /produtos?page=1&per_page=20`.
+
+```json
+{"nome":"Café","preco":1500,"ativo":true}
+```
+
+[Veja a tela do Swagger UI com três recursos gerados](docs/swagger.png).
+
+## Recursos da v0.5
+
+| Guia | O que a aplicação faz |
+| --- | --- |
+| [CLI e CRUD](docs/cli.md) | Registra módulos Rust editáveis, prepara o esquema com AutoMigrate e gera cinco operações por recurso |
+| [Validação de DTOs](docs/validation.md) | Recusa campos extras, valida texto, e-mail e inteiros e retorna erros por campo em HTTP 422 |
+| [Swagger UI e OpenAPI](docs/swagger.md) | Serve a interface local em `/docs` e a especificação em `/openapi.json` |
+| [RBAC com Keycloak](docs/keycloak.md) | Exige o papel de cliente `produtos:read`, `produtos:write` ou `produtos:delete` conforme o método |
+| [Cache Redis](docs/redis.md) | Separa consultas por usuário, item e página. Invalida o recurso após uma gravação |
+| [Teste de ponta a ponta](docs/testes-api.md) | Reproduz o fluxo com a aplicação gerada, PostgreSQL, Redis e um realm descartável |
+
+Para usar a autorização padrão, remova `ARARA_DEV_NO_AUTH`, configure `ARARA_KEYCLOAK_ISSUER` e `ARARA_KEYCLOAK_AUDIENCE` e inicie com `cargo run -- serve`. Use `ARARA_KEYCLOAK_CLIENT_ID` quando o cliente dos papéis diferir da audiência. A autorização é por operação. Filtros de posse de dados ou por órgão são responsabilidade da aplicação. A documentação é pública por padrão. Para ativar o cache, informe `ARARA_REDIS_URL` e um `ARARA_REDIS_PREFIX` exclusivo por ambiente e banco.
+
+Aplicações existentes podem habilitar `crud` e o driver desejado ou usar `swagger`, `keycloak` e `redis` separadamente. O extrator `Validated<T>` também funciona com as features padrão desativadas. O login OIDC por sessão continua na feature `auth`. Confira a [validação da versão](docs/validacao.md).
+
+## Arara ORM 0.4
 
 | Recurso | Como usar |
 | --- | --- |
@@ -21,7 +67,7 @@ Use uma conta com acesso ao [repositório privado](https://github.com/maquineh/a
 
 ```toml
 [dependencies]
-arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.4.0", default-features = false, features = ["postgres"] }
+arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.5.0", default-features = false, features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -29,7 +75,7 @@ Para uma aplicação web que usa `arara::orm`, a dependência do framework já i
 
 ```toml
 [dependencies]
-arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.4.0", default-features = false, features = ["orm", "oracle"] }
+arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.5.0", default-features = false, features = ["orm", "oracle"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -92,7 +138,7 @@ Para integrar em outra aplicação, use `App::new().orm(db)` e receba `Extension
 
 ## Uso independente
 
-Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.4.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
+Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.5.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
 
 As [migrations da biblioteca](migrations) demonstram o cadastro de livros. A API de estoque possui histórico e migrations próprios. O banco de identidades usa os arquivos de [sql](sql).
 
@@ -137,7 +183,7 @@ Para consumir de outra aplicação Rust, coloque os dois projetos lado a lado. U
 
 ```toml
 [dependencies]
-arara = { path = "../arara-v0.4.0", features = ["orm", "postgres"] }
+arara = { path = "../arara-v0.5.0", features = ["orm", "postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
 ```

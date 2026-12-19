@@ -1,0 +1,95 @@
+# CLI do Arara
+
+Use `arara new` para criar um projeto Rust e `arara generate crud` para acrescentar uma API. A geração de arquivos não depende de acesso ao banco, ao Redis ou ao Keycloak. O pacote instalado contém somente a CLI. O projeto criado usa o framework e o ORM como dependências.
+
+## Instalar e criar a primeira API
+
+Com Rust 1.88 ou posterior, execute na raiz deste repositório. Inclua a pasta de binários do Cargo no `PATH`.
+
+```sh
+cargo install --locked --path crates/arara-cli
+arara --version
+arara new loja
+cd loja
+arara generate crud produto nome:string:max=120 preco:i64:min=0 ativo:bool
+cargo check
+```
+
+A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco padrão é PostgreSQL. Para Oracle, escolha `arara new estoque --db oracle`. O provider selecionado aparece em `Cargo.toml` e em `src/main.rs`.
+
+| Como referenciar o framework | Exemplo |
+| --- | --- |
+| Caminho absoluto da cópia que instalou a CLI | `arara new loja` |
+| Caminho de outra cópia local | `arara new loja --arara-path ../arara` |
+| Git com tag `v0.5.0` | `arara new loja --git` |
+
+Se a cópia de instalação já não existir, a CLI usa a dependência Git. Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
+
+## Configurar o banco e testar localmente
+
+Exporte as variáveis indicadas em `.env.example`. O programa lê o ambiente do processo. Para PostgreSQL, configure `ARARA_POSTGRES_URL`. Para Oracle, configure `ARARA_ORACLE_USER`, `ARARA_ORACLE_PASSWORD`, `ARARA_ORACLE_DSN` e o Oracle Client. Veja [conexões, TLS e pools](bancos.md).
+
+Em um banco descartável de desenvolvimento, rode `cargo run -- plan` e confira o SQL. Em seguida, execute os comandos abaixo. O modo sem autenticação funciona somente em loopback. Não o exponha por proxy, encaminhamento de portas ou túnel.
+
+```sh
+cargo run -- migrate
+ARARA_DEV_NO_AUTH=1 cargo run -- serve
+```
+
+Em outro terminal, crie e liste os produtos.
+
+```sh
+curl -i http://127.0.0.1:3000/produtos \
+  -H 'Content-Type: application/json' \
+  -d '{"nome":"Café","preco":1500,"ativo":true}'
+curl -i 'http://127.0.0.1:3000/produtos?page=1&per_page=20'
+```
+
+O POST devolve 201 com o `id` criado. Um preço de `-1` gera 422. Use o `id` para consultar, substituir com PUT ou excluir com DELETE. O servidor verifica se há mudanças pendentes ao iniciar. Para alterar o esquema, consulte as restrições de [AutoMigrate](automigrate.md). Use [migrations versionadas](migrations.md) para adicionar campos obrigatórios a tabelas existentes, alterar dados ou criar vínculos.
+
+## Descrever novos recursos
+
+```sh
+arara generate crud cliente nome:string:min=2:max=100 email:email
+arara generate crud item_pedido codigo:i64 quantidade:i64:min=1 --table itens_pedido
+```
+
+Use nomes em `snake_case` com letras ASCII minúsculas, números e sublinhados. Comece com uma letra. O limite é 30 caracteres por identificador. A tabela padrão acrescenta `s` ao recurso. Use `--table` para indicar outra tabela e rota, como `/itens_pedido`. A CLI recusa identificadores reservados e colisões com tipos gerados. O campo `id` é automático.
+
+| Tipo | Regras |
+| --- | --- |
+| `string` | De 1 a 255 caracteres por padrão. Admite `min` e `max` entre 1 e 1000 |
+| `email` | Endereço ASCII de 5 a 254 caracteres. Admite restrições adicionais de comprimento |
+| `i64` | Inteiro assinado de 64 bits. `min` e `max` são inclusivos |
+| `bool` | `true` ou `false`, sem limites numéricos |
+
+Cada módulo em `src/api/` contém o modelo, o DTO de entrada, a [validação](validation.md) e a descrição [OpenAPI](swagger.md). Todos os campos do DTO são obrigatórios em POST e PUT. O código rejeita campos desconhecidos. Para regras personalizadas, edite o módulo e mantenha `Validate` e `RESOURCE` sincronizados. A CLI preserva módulos existentes e recusa atualizar um `src/api/mod.rs` modificado manualmente. O registro gerado conecta os recursos ao servidor e às migrations.
+
+## Servir com autenticação
+
+A configuração padrão exige um [access token do Keycloak](keycloak.md). Defina `ARARA_KEYCLOAK_ISSUER`, `ARARA_KEYCLOAK_AUDIENCE` e, se necessário, `ARARA_KEYCLOAK_CLIENT_ID`. Remova `ARARA_DEV_NO_AUTH`. Para ativar o [cache Redis](redis.md), defina `ARARA_REDIS_URL` e um prefixo específico para o ambiente. Execute `cargo run -- serve`.
+
+| Operação | Sucesso | Papel de cliente |
+| --- | --- | --- |
+| `GET /produtos` | 200 com página de até 100 itens | `produtos:read` |
+| `GET /produtos/{id}` | 200 com registro | `produtos:read` |
+| `POST /produtos` | 201 com registro | `produtos:write` |
+| `PUT /produtos/{id}` | 200 com registro atualizado | `produtos:write` |
+| `DELETE /produtos/{id}` | 204 sem corpo | `produtos:delete` |
+
+O endereço padrão é `127.0.0.1:3000`, configurável via `ARARA_BIND`. [Swagger UI](http://127.0.0.1:3000/docs) e [OpenAPI](http://127.0.0.1:3000/openapi.json) são públicos no aplicativo gerado. Para APIs internas, restrinja a exposição desses caminhos no proxy ou com middleware.
+
+## Integrar com outras rotas
+
+No projeto criado, `api::register` devolve uma `arara::crud::Application`. Para servir o CRUD em uma aplicação com rotas adicionais, use `into_app` no ramo de inicialização do servidor. O exemplo abaixo pressupõe o mesmo `db` do `main.rs` gerado e um esquema já migrado. Mantenha o tratamento de `plan` e `migrate` via `app.run(db).await` para continuar a usar os comandos de esquema.
+
+```rust
+let app = api::register(arara::crud::Application::new("loja"));
+let auth = arara::keycloak::Keycloak::from_env()?;
+let cache = arara::cache::RedisCache::from_env().await?;
+let http = app.into_app(db, auth, cache)
+    .get("/health", || async { "ok" });
+http.run("127.0.0.1:3000").await?;
+```
+
+O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.

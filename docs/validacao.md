@@ -1,4 +1,20 @@
-# Validação do Arara 0.4.0
+# Validação do Arara 0.5.0
+
+| Execução | Resultado |
+| --- | --- |
+| Workspace com todas as features | 135 testes locais passaram |
+| PostgreSQL 17.12 com TLS 1.3 | 19 testes passaram |
+| Redis 7.4.8 | 1 teste de integração passou, incluindo expiração e invalidação concorrente |
+| Descoberta OIDC | 1 teste passou para Google, GitLab.com e os ambientes de homologação e produção do gov.br |
+| [Aplicação gerada](testes-api.md) | 48 requisições HTTP verificadas com PostgreSQL, Redis e Keycloak 26.4.2 locais |
+| Swagger UI | Contrato validado contra o schema OpenAPI 3.0. Chromium carregou os arquivos locais e recebeu 200 no GET autenticado de produtos |
+| Oracle | Executável gerado e driver compilados. Os 18 testes com banco real seguem pendentes |
+
+Os **156 testes Rust** somam 135 locais, 19 de PostgreSQL, um de Redis e um de descoberta OIDC. As requisições da aplicação e o teste no navegador são verificações adicionais. A suíte local também foi verificada com o framework sem as features padrão e com o ORM isolado para Oracle. Os projetos gerados para os dois bancos passaram em formatação, Clippy e build. A validação de Redis em ambiente real usou TCP em loopback. O uso de `rediss://` com TLS aguarda homologação.
+
+Para repetir os testes, use o [roteiro da API](testes-api.md), o [teste do Redis](redis.md) e os comandos ao final deste arquivo.
+
+## Histórico da v0.4.0
 
 | Execução | Resultado |
 | --- | --- |

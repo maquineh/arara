@@ -1,0 +1,12 @@
+[package]
+name = "arara-cli"
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Cria aplicações e gera recursos CRUD para o Arara"
+publish = false
+
+[[bin]]
+name = "arara"
+path = "src/main.rs"
+doc = false

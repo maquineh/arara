@@ -16,3 +16,13 @@ pub mod auth;
 pub use arara_db as db;
 #[cfg(feature = "orm")]
 pub use arara_orm as orm;
+
+#[cfg(feature = "redis")]
+pub mod cache;
+#[cfg(feature = "crud")]
+pub mod crud;
+#[cfg(feature = "keycloak")]
+pub mod keycloak;
+#[cfg(feature = "swagger")]
+pub mod openapi;
+pub mod validation;

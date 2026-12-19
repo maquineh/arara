@@ -4,3 +4,4 @@
 *.sql text eol=lf
 *.sh text eol=lf
 *.png binary
+*.gz binary

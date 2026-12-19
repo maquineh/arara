@@ -1,0 +1,39 @@
+# @APP@
+
+API Arara com @PROVIDER@. A raiz do projeto contém um modelo de configuração em
+[.env.example](.env.example). Exporte as variáveis no processo que inicia o
+servidor. Não inclua segredos no Git.
+
+## Primeiro recurso
+
+Execute na raiz do projeto com a CLI instalada.
+
+```sh
+arara generate crud produto nome:string:max=120 preco:i64:min=0 ativo:bool
+cargo check
+cargo run -- plan
+```
+
+Revise o plano no banco configurado. Em um banco de desenvolvimento, aplique
+as mudanças com `cargo run -- migrate` e inicie com `cargo run -- serve`.
+O servidor não executa migrações ao iniciar.
+
+Acesse o [Swagger UI](http://127.0.0.1:3000/docs) e o
+[OpenAPI](http://127.0.0.1:3000/openapi.json). Para usar o exemplo, configure
+o emissor e a audiência de Keycloak, inclua a audiência no access token e
+atribua os papéis de cliente `produtos:read`, `produtos:write` ou
+`produtos:delete` conforme as permissões desejadas. O Redis é opcional.
+
+Em desenvolvimento local isolado, sem proxy, é possível testar em loopback
+com `ARARA_DEV_NO_AUTH=1 cargo run -- serve`.
+
+```sh
+curl -i http://127.0.0.1:3000/produtos \
+  -H 'Content-Type: application/json' \
+  -d '{"nome":"Café","preco":1500,"ativo":true}'
+```
+
+Edite os recursos em `src/api/<recurso>.rs`. O registro em `src/api/mod.rs`
+é mantido pela CLI. Para compartilhar o projeto, confira o caminho da dependência
+Arara em `Cargo.toml`. Com uma dependência Git privada, configure o acesso ao
+repositório também no ambiente de integração contínua.

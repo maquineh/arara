@@ -1,0 +1,36 @@
+use arara::{
+    crud::Crud,
+    openapi::{Field, Kind, Resource},
+    validation::{Validate, ValidationErrors},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Serialize, arara::orm::Model)]
+#[arara(table = "@TABLE@", crate_path = "arara::orm")]
+pub struct @MODEL@ {
+    #[arara(generated)]
+    id: i64,
+@FIELDS@}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+@FIELDS@}
+
+impl Validate for Input {
+    fn validate(&self) -> Result<(), ValidationErrors> {
+@VALIDATION@    }
+}
+
+impl Crud for @MODEL@ {
+    type Input = Input;
+    const RESOURCE: Resource = Resource {
+        name: "@MODEL@",
+        path: "/@TABLE@",
+        fields: &[@SCHEMA@],
+    };
+
+    fn from_input(id: i64, input: Input) -> Self {
+        Self {@CONSTRUCT@}
+    }
+}
