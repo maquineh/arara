@@ -3,6 +3,7 @@ use super::{Database, Keycloak, Result, Tenant};
 use crate::{
     App,
     admin::Admin,
+    audit::{Audit, AuditLog},
     cqrs::{EventStore, EventStores},
     discovery::Discovery,
     durable::DurableBus,
@@ -16,6 +17,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 
 pub(super) struct Platform {
+    audit: Option<Audit>,
     gateway: Option<Gateway>,
     grpc: Option<Running>,
     durable: Option<DurableBus>,
@@ -28,6 +30,7 @@ pub(super) struct Platform {
 
 /// O mesmo conjunto de tabelas é verificado e usado em tempo de execução.
 pub(super) struct Storage {
+    audits: Vec<AuditLog>,
     boxes: Vec<Outbox>,
     stores: Vec<EventStore>,
     shared: Option<SagaStore>,
@@ -36,11 +39,16 @@ pub(super) struct Storage {
 
 impl Storage {
     pub(super) fn new(db: &Database, targets: &[Tenant]) -> Result<Self> {
+        let mut audits = vec![];
+        let audit = super::flag("ARARA_AUDIT")?;
         let mut boxes = vec![];
         let mut stores = vec![];
         let outbox = super::flag("ARARA_OUTBOX")?;
         let events = super::flag("ARARA_EVENT_STORE")?;
         for tenant in targets {
+            if audit {
+                audits.push(AuditLog::new(db.clone(), tenant.id(), tenant.schema())?);
+            }
             if outbox {
                 boxes.push(Outbox::new(db.clone(), tenant.id(), tenant.schema())?);
             }
@@ -49,6 +57,7 @@ impl Storage {
             }
         }
         Ok(Self {
+            audits,
             boxes,
             stores,
             shared: SagaStore::from_sql_env(db.clone())?,
@@ -59,6 +68,16 @@ impl Storage {
     pub(super) async fn prepare(&self, command: &str) -> Result<bool> {
         let mut pending = false;
         let apply = command == "migrate";
+        for log in &self.audits {
+            pending |= super::check_plan(
+                command,
+                if apply {
+                    log.migrate().await?
+                } else {
+                    log.plan().await?
+                },
+            )?;
+        }
         for queue in &self.boxes {
             pending |= super::check_plan(
                 command,
@@ -101,11 +120,17 @@ impl Platform {
         storage: Storage,
     ) -> Result<Self> {
         let Storage {
+            audits,
             boxes,
             stores,
             shared,
             single,
         } = storage;
+        let audit = if audits.is_empty() {
+            None
+        } else {
+            Some(Audit::from_env(audits)?)
+        };
         let single = if single {
             stores.first().cloned()
         } else {
@@ -139,6 +164,7 @@ impl Platform {
             _ => None,
         };
         Ok(Self {
+            audit,
             gateway,
             grpc,
             durable,
@@ -151,6 +177,9 @@ impl Platform {
     }
 
     pub(super) fn install(&self, mut app: App, mut panel: Option<Admin>) -> (App, Option<Admin>) {
+        if let Some(audit) = &self.audit {
+            app = audit.install(app);
+        }
         app = app.service(self.flags.clone());
         if let Some(stores) = &self.stores {
             app = app.service(stores.clone());

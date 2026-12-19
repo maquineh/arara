@@ -18,6 +18,8 @@ outbox:
   enabled: false
 eventStore:
   enabled: false
+audit:
+  enabled: false
 
 # Apenas configurações públicas. URLs com senha, tokens e chaves ficam no Secret.
 settings:
@@ -25,6 +27,7 @@ settings:
   ARARA_KEYCLOAK_AUDIENCE: "loja"
   ARARA_KEYCLOAK_CLIENT_ID: "loja"
   ARARA_ADMIN: "0"
+  ARARA_PORTAL: "0"
 
 replicaCount: 2
 resources:

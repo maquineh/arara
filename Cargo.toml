@@ -4,14 +4,19 @@ resolver = "3"
 
 [package]
 name = "arara"
-version = "0.9.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Microframework web em Rust com rotas inspiradas no Sinatra e OpenID Connect"
 publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/maquineh/arara"
 
 [features]
-platform = ["crud", "gateway", "grpc", "outbox", "saga-sql", "cqrs", "graphql"]
+audit = ["orm", "dep:sha2", "dep:hmac"]
+vault = ["dep:reqwest"]
+portal = ["swagger"]
+platform = ["crud", "gateway", "grpc", "outbox", "saga-sql", "cqrs", "graphql","audit","vault","portal"]
 saga-sql = ["saga","orm"]
 cqrs = ["orm","dep:sha2"]
 graphql = ["dep:async-graphql","keycloak"]
@@ -85,7 +90,7 @@ base64 = { version = "0.22", optional = true }
 chrono = { version = "0.4", optional = true }
 hmac = { version = "0.12", optional = true }
 openidconnect = { version = "4.1", features = ["accept-string-booleans"], optional = true }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"], optional = true }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-native-roots", "json"], optional = true }
 rusqlite = { version = "0.37", features = ["bundled"], optional = true }
 sha2 = { version = "0.10", optional = true }
 subtle = { version = "2", optional = true }
@@ -191,3 +196,15 @@ harness = false
 [[example]]
 name = "mtls"
 required-features = ["gateway"]
+
+[[example]]
+name = "vault"
+required-features = ["vault"]
+
+[[example]]
+name = "portal"
+required-features = ["portal"]
+
+[[example]]
+name = "oracle19c"
+required-features = ["oracle"]

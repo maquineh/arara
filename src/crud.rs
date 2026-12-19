@@ -185,6 +185,42 @@ impl Application {
         (app, controllers, specs)
     }
 
+    /// Exporta o contrato para stdout antes de iniciar pools, scheduler ou Vault.
+    /// Retorna false para outros comandos da aplicação.
+    pub fn export_from_args(&self) -> Result<bool> {
+        let mut args = env::args().skip(1);
+        if args.next().as_deref() != Some("export") {
+            return Ok(false);
+        }
+        let specs: Vec<_> = self.resources.iter().map(|r| r.spec).collect();
+        match (args.next().as_deref(), args.next()) {
+            (Some("openapi"), None) => {
+                let protected =
+                    !local_mode(bind_address()?, env::var_os("ARARA_DEV_NO_AUTH").as_deref())?;
+                let tenants = Tenants::from_env()?.enabled();
+                if tenants && !protected {
+                    return Err("ARARA_TENANTS exige autenticação Keycloak".into());
+                }
+                let spec = openapi::crud_document(
+                    &self.title,
+                    &specs,
+                    protected,
+                    tenants,
+                    env::var_os("ARARA_RATE_LIMIT").is_some(),
+                );
+                println!("{}", serde_json::to_string_pretty(&spec)?);
+            }
+            #[cfg(feature = "graphql")]
+            (Some("graphql"), None) => print!("{}", crate::graphql::crud_sdl(&specs)?),
+            #[cfg(not(feature = "graphql"))]
+            (Some("graphql"), None) => {
+                return Err("export graphql exige a feature platform na aplicação gerada".into());
+            }
+            _ => return Err("use export openapi ou export graphql".into()),
+        }
+        Ok(true)
+    }
+
     /// Executa `plan`, `migrate` ou `serve`. Sem argumento, inicia o serviço.
     /// O comando serve nunca altera o esquema do PostgreSQL ou Oracle.
     pub async fn run(self, db: Database) -> Result<()> {
@@ -202,11 +238,13 @@ impl Application {
         #[cfg(feature = "platform")]
         let storage = platform::Storage::new(&db, &targets)?;
         #[cfg(not(feature = "platform"))]
-        if flag("ARARA_OUTBOX")?
+        if flag("ARARA_AUDIT")?
+            || flag("ARARA_OUTBOX")?
             || flag("ARARA_SAGA_SQL")?
             || flag("ARARA_EVENT_STORE")?
             || (command == "serve"
-                && (flag("ARARA_GRAPHQL")?
+                && (flag("ARARA_PORTAL")?
+                    || flag("ARARA_GRAPHQL")?
                     || [
                         "ARARA_FLAGS",
                         "ARARA_GATEWAY_ROUTES",
@@ -236,11 +274,7 @@ impl Application {
             return Ok(());
         }
 
-        let bind: SocketAddr = match env::var("ARARA_BIND") {
-            Ok(address) => address.parse()?,
-            Err(env::VarError::NotPresent) => "127.0.0.1:3000".parse()?,
-            Err(_) => return Err("ARARA_BIND inválido".into()),
-        };
+        let bind = bind_address()?;
         let dev = env::var_os("ARARA_DEV_NO_AUTH");
         let auth = if local_mode(bind, dev.as_deref())? {
             if tenants.enabled() {
@@ -286,6 +320,14 @@ fn flag(name: &str) -> Result<bool> {
         Ok("1") => Ok(true),
         _ => Err(format!("{name} deve ser 0 ou 1").into()),
     }
+}
+
+fn bind_address() -> Result<SocketAddr> {
+    Ok(match env::var("ARARA_BIND") {
+        Ok(address) => address.parse()?,
+        Err(env::VarError::NotPresent) => "127.0.0.1:3000".parse()?,
+        Err(_) => return Err("ARARA_BIND inválido".into()),
+    })
 }
 
 fn local_mode(bind: SocketAddr, flag: Option<&std::ffi::OsStr>) -> Result<bool> {

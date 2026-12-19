@@ -4,10 +4,23 @@ mod api;
 
 use arara::{cron::JobError, crud::Application, db::@PROVIDER@, orm::Database};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let db = Database::from_@DB@(@PROVIDER@::from_env().await?);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = api::register(Application::new("@APP@"));
+    if app.export_from_args()? {
+        return Ok(());
+    }
+    #[cfg(feature = "platform")]
+    arara::vault::bootstrap_sync()?;
+    #[cfg(not(feature = "platform"))]
+    if std::env::vars_os().any(|(key, _)| key.to_string_lossy().starts_with("ARARA_VAULT_")) {
+        return Err("Vault exige a feature platform".into());
+    }
+    run(app)
+}
+
+#[tokio::main]
+async fn run(app: Application) -> Result<(), Box<dyn std::error::Error>> {
+    let db = Database::from_@DB@(@PROVIDER@::from_env().await?);
     let pool = db.clone();
     app.schedule(move |scheduler| {
         if let Some(expr) = std::env::var_os("ARARA_DB_CHECK_CRON") {

@@ -21,7 +21,8 @@
     "networkPolicy",
     "eventStore",
     "discovery",
-    "mesh"
+    "mesh",
+    "audit"
   ],
   "properties": {
     "mode": {
@@ -238,6 +239,13 @@
         "ARARA_RESILIENCE": {
           "type": "string",
           "pattern": ".+"
+        },
+        "ARARA_PORTAL": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1"
+          ]
         }
       }
     },
@@ -496,6 +504,18 @@
             "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*/ns/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?/sa/[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$",
             "maxLength": 577
           }
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
         }
       }
     }

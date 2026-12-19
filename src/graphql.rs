@@ -20,7 +20,7 @@ pub use async_graphql;
 #[cfg(feature = "crud")]
 mod generated;
 #[cfg(feature = "crud")]
-pub use generated::crud_router;
+pub use generated::{crud_router, crud_sdl};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_DEPTH: usize = 8;

@@ -1,7 +1,10 @@
 use crate::{Result, generate, schema::identifier};
 use std::{fs, path::Path};
 
-const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v0.9.0""#;
+const GIT: &str = r#"git = "https://github.com/maquineh/arara.git", tag = "v1.0.0""#;
+
+const REGISTRY: &str = r#"package = "arara-web", version = "1.0.0""#;
+const FALLBACK: &str = GIT;
 
 fn dependency(explicit: Option<&Path>) -> Result<String> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -13,7 +16,7 @@ fn dependency(explicit: Option<&Path>) -> Result<String> {
         if explicit.is_some() {
             return Err("--arara-path exige a raiz do framework Arara".into());
         }
-        return Ok(GIT.to_string());
+        return Ok(FALLBACK.to_string());
     }
     let path = root.canonicalize()?;
     let path = path
@@ -40,15 +43,16 @@ pub fn create(directory: &str, flags: &[String]) -> Result<()> {
     }
     let mut db = None;
     let mut path = None;
-    let mut git = false;
+    let mut remote = None;
     let mut args = flags.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--db" if db.is_none() => db = Some(args.next().ok_or("indique o banco")?.as_str()),
-            "--arara-path" if path.is_none() && !git => {
+            "--arara-path" if path.is_none() && remote.is_none() => {
                 path = Some(Path::new(args.next().ok_or("indique o caminho do Arara")?))
             }
-            "--git" if !git && path.is_none() => git = true,
+            "--git" if remote.is_none() && path.is_none() => remote = Some(GIT),
+            "--registry" if remote.is_none() && path.is_none() => remote = Some(REGISTRY),
             _ => return Err(format!("opção inválida ou repetida: {arg}").into()),
         }
     }
@@ -64,7 +68,10 @@ pub fn create(directory: &str, flags: &[String]) -> Result<()> {
         ),
         _ => return Err("use postgres ou oracle".into()),
     };
-    let source = if git { GIT.into() } else { dependency(path)? };
+    let source = match remote {
+        Some(value) => value.to_string(),
+        None => dependency(path)?,
+    };
     let cargo = format!(
         r#"[workspace]
 

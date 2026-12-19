@@ -197,6 +197,19 @@ impl Runtime {
             Ok(grant) => grant,
             Err(response) => return response,
         };
+        #[cfg(feature = "audit")]
+        let audit = req
+            .extensions()
+            .get::<Inject<crate::audit::AuditRequest>>()
+            .cloned();
+        #[cfg(feature = "audit")]
+        if let Some(request) = &audit
+            && request
+                .identify(grant.tenant.id(), grant.tenant.schema(), &grant.principal)
+                .is_err()
+        {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
         let namespace = grant.tenant.namespace();
         let resource = format!("{}:/{topic}", self.title);
         let quota = if let Some(limiter) = &self.limiter {
@@ -229,6 +242,8 @@ impl Runtime {
                     },
                     None => service,
                 };
+                #[cfg(feature = "audit")]
+                let service = service.with_audit(audit);
                 req.extensions_mut().insert(Inject::new(service));
                 req.extensions_mut().insert(grant.tenant.clone());
                 req.extensions_mut().insert(Context {

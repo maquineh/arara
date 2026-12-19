@@ -209,6 +209,21 @@ pub fn crud_router(
     resources: &[Resource],
     auth: Option<Keycloak>,
 ) -> Result<Router, SchemaError> {
+    let executor = schema(routes, resources)?;
+    Ok(Graphql {
+        executor,
+        auth,
+        role: None,
+    }
+    .router())
+}
+
+/// SDL do mesmo esquema usado pelo servidor, sem acesso à rede nem ao banco.
+pub fn crud_sdl(resources: &[Resource]) -> Result<String, SchemaError> {
+    Ok(schema(Router::new(), resources)?.sdl())
+}
+
+fn schema(routes: Router, resources: &[Resource]) -> Result<Schema, SchemaError> {
     let mut builder = Schema::build("Query", None, None)
         .limit_depth(MAX_DEPTH)
         .limit_complexity(MAX_COMPLEXITY)
@@ -255,11 +270,5 @@ pub fn crud_router(
             .field(collection(routes.clone(), r.path, name, &page))
             .field(by_id(routes.clone(), r.path, &lookup, &item));
     }
-    let executor = builder.register(query).finish()?;
-    Ok(Graphql {
-        executor,
-        auth,
-        role: None,
-    }
-    .router())
+    builder.register(query).finish()
 }

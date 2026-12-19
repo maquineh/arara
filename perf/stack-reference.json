@@ -1,0 +1,236 @@
+{
+  "python": "3.12.16",
+  "aiohttp": "3.14.5",
+  "cpu_count": 9,
+  "system": "Linux",
+  "warmup_requests_per_level": 256,
+  "max_p95_ms": 2000,
+  "runs": [
+    {
+      "requests": 2048,
+      "elapsed_ns": 1792797041,
+      "errors": 0,
+      "categories": {},
+      "rps": 1142.35,
+      "p50_ns": 550132,
+      "p95_ns": 1464651,
+      "p99_ns": 3812401,
+      "accepted": true,
+      "clients": 1,
+      "iteration": 1
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 1672899113,
+      "errors": 0,
+      "categories": {},
+      "rps": 1224.22,
+      "p50_ns": 574820,
+      "p95_ns": 1736839,
+      "p99_ns": 3877920,
+      "accepted": true,
+      "clients": 1,
+      "iteration": 2
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 1218160530,
+      "errors": 0,
+      "categories": {},
+      "rps": 1681.22,
+      "p50_ns": 450893,
+      "p95_ns": 1024961,
+      "p99_ns": 2735450,
+      "accepted": true,
+      "clients": 1,
+      "iteration": 3
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 352776218,
+      "errors": 0,
+      "categories": {},
+      "rps": 5805.38,
+      "p50_ns": 1070981,
+      "p95_ns": 2048486,
+      "p99_ns": 3152652,
+      "accepted": true,
+      "clients": 8,
+      "iteration": 1
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 315570263,
+      "errors": 0,
+      "categories": {},
+      "rps": 6489.84,
+      "p50_ns": 967494,
+      "p95_ns": 1812574,
+      "p99_ns": 2193580,
+      "accepted": true,
+      "clients": 8,
+      "iteration": 2
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 437773991,
+      "errors": 0,
+      "categories": {},
+      "rps": 4678.21,
+      "p50_ns": 1074817,
+      "p95_ns": 3196749,
+      "p99_ns": 5880891,
+      "accepted": true,
+      "clients": 8,
+      "iteration": 3
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 273631288,
+      "errors": 0,
+      "categories": {},
+      "rps": 7484.52,
+      "p50_ns": 1582786,
+      "p95_ns": 2827669,
+      "p99_ns": 3255137,
+      "accepted": true,
+      "clients": 16,
+      "iteration": 1
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 259134141,
+      "errors": 0,
+      "categories": {},
+      "rps": 7903.24,
+      "p50_ns": 1471347,
+      "p95_ns": 2782251,
+      "p99_ns": 3334397,
+      "accepted": true,
+      "clients": 16,
+      "iteration": 2
+    },
+    {
+      "requests": 2048,
+      "elapsed_ns": 312077445,
+      "errors": 0,
+      "categories": {},
+      "rps": 6562.47,
+      "p50_ns": 1594704,
+      "p95_ns": 4091914,
+      "p99_ns": 5941403,
+      "accepted": true,
+      "clients": 16,
+      "iteration": 3
+    }
+  ],
+  "by_operation": [
+    {
+      "clients": 1,
+      "case": "put",
+      "requests": 1536,
+      "p50_ns": 1048287,
+      "p95_ns": 2042982,
+      "p99_ns": 5394725
+    },
+    {
+      "clients": 1,
+      "case": "MISS",
+      "requests": 1536,
+      "p50_ns": 570153,
+      "p95_ns": 1040736,
+      "p99_ns": 3373536
+    },
+    {
+      "clients": 1,
+      "case": "graphql",
+      "requests": 1536,
+      "p50_ns": 464122,
+      "p95_ns": 791558,
+      "p99_ns": 2949234
+    },
+    {
+      "clients": 1,
+      "case": "HIT",
+      "requests": 1536,
+      "p50_ns": 277761,
+      "p95_ns": 475290,
+      "p99_ns": 1319327
+    },
+    {
+      "clients": 8,
+      "case": "put",
+      "requests": 1536,
+      "p50_ns": 1611674,
+      "p95_ns": 2751365,
+      "p99_ns": 5398381
+    },
+    {
+      "clients": 8,
+      "case": "MISS",
+      "requests": 1536,
+      "p50_ns": 1231984,
+      "p95_ns": 2341805,
+      "p99_ns": 4080656
+    },
+    {
+      "clients": 8,
+      "case": "graphql",
+      "requests": 1536,
+      "p50_ns": 808143,
+      "p95_ns": 1616477,
+      "p99_ns": 2277488
+    },
+    {
+      "clients": 8,
+      "case": "HIT",
+      "requests": 1536,
+      "p50_ns": 435629,
+      "p95_ns": 976298,
+      "p99_ns": 2222434
+    },
+    {
+      "clients": 16,
+      "case": "put",
+      "requests": 1536,
+      "p50_ns": 2288494,
+      "p95_ns": 3577194,
+      "p99_ns": 4613153
+    },
+    {
+      "clients": 16,
+      "case": "MISS",
+      "requests": 1536,
+      "p50_ns": 1804121,
+      "p95_ns": 3612929,
+      "p99_ns": 6271303
+    },
+    {
+      "clients": 16,
+      "case": "graphql",
+      "requests": 1536,
+      "p50_ns": 1407770,
+      "p95_ns": 2128681,
+      "p99_ns": 2585424
+    },
+    {
+      "clients": 16,
+      "case": "HIT",
+      "requests": 1536,
+      "p50_ns": 845309,
+      "p95_ns": 1465438,
+      "p99_ns": 1890421
+    }
+  ],
+  "version": "1.0.0",
+  "audit": {
+    "http": 19218,
+    "denied": 1,
+    "committed": 4816,
+    "matched": true
+  },
+  "postgres_version": "170012",
+  "tls": "TLSv1.3",
+  "persisted": true,
+  "accepted": true
+}

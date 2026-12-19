@@ -98,6 +98,8 @@ def exercise(server):
     scripts.append("graphql_e2e.py")
     if os.getenv("ARARA_OUTBOX_E2E") == "1":
         scripts.append("platform_e2e.py")
+    if os.getenv("ARARA_STACK_LOAD") == "1":
+        scripts = ["stack_load.py"]
     for name in scripts:
         script = Path(__file__).with_name(name)
         subprocess.run([sys.executable, script, sys.argv[1]], env=env, check=True)

@@ -1,0 +1,37 @@
+"""
+Inteiro de 64 bits em texto decimal
+"""
+scalar Long
+
+type ModelProduto {
+	id: ID!
+	nome: String!
+	preco: Long!
+	ativo: Boolean!
+}
+
+type PageProduto {
+	page: Int!
+	perPage: Int!
+	total: Long!
+	totalPages: Long!
+	items: [ModelProduto!]!
+}
+
+type Query {
+	araraVersion: String!
+	produtos(page: Int! = 1, perPage: Int! = 20): PageProduto
+	produtosById(id: ID!): ModelProduto
+}
+
+"""
+Directs the executor to include this field or fragment only when the `if` argument is true.
+"""
+directive @include(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+"""
+Directs the executor to skip this field or fragment when the `if` argument is true.
+"""
+directive @skip(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+schema {
+	query: Query
+}

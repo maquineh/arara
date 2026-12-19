@@ -66,7 +66,7 @@ Adapte a tarefa em `examples/jobs.rs` antes de usá-la em produção.
 
 Use Docker com BuildKit e Compose v2.17 ou posterior. O build usa uma cópia
 local do framework, inclusive quando o manifesto aponta para uma tag Git.
-Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 0.9.
+Se necessário, exporte `ARARA_CONTEXT` com o caminho da cópia do Arara 1.0.
 O padrão é `../arara`. Use um realm do Keycloak acessível por HTTPS dentro
 dos contêineres. O modo sem autenticação fica desativado no Compose.
 
@@ -114,13 +114,13 @@ com um segredo temporário de 32 bytes em hexadecimal, execute
 `cargo run --example admin` e abra http://127.0.0.1:3107/admin. A API
 gerada aceita apenas Keycloak para o painel em `/admin`.
 
-## Plataforma 0.9
+## Plataforma 1.0
 
 A feature `platform` vem habilitada. Em Linux, instale compiladores C e C++,
 Make, pkg-config e os pacotes de desenvolvimento de OpenSSL e zlib.
 Para compilar a API sem os módulos da plataforma, use
 `cargo build --no-default-features`. O servidor ativa cada integração
-somente quando configurada. Consulte os [guias da versão](https://github.com/maquineh/arara/tree/v0.9.0/docs).
+somente quando configurada. Consulte os [guias da versão](https://github.com/maquineh/arara/tree/v1.0.0/docs).
 
 - `cargo run --example gateway` inicia uma demonstração em `127.0.0.1:3108`.
   Configure `ARARA_SERVICES` e `ARARA_GATEWAY_ROUTES` para suas rotas.
@@ -144,9 +144,9 @@ o chart `helm/arara` ou os manifestos de `kubernetes/`. Configure a imagem,
 o Keycloak e os Secrets de execução e migração. Revise o SQL do Job de
 planejamento antes de liberar o Job de migração. O Compose básico não
 monta certificados gRPC nem o diretório do diário. Consulte o [guia de
-implantação](https://github.com/maquineh/arara/blob/v0.9.0/docs/kubernetes.md).
+implantação](https://github.com/maquineh/arara/blob/v1.0.0/docs/kubernetes.md).
 
-## Integrações da v0.9
+## Integrações da plataforma
 
 Use Rust 1.89 ou posterior. Para ativar o diário de sagas compartilhado, exporte
 `ARARA_SAGA_SQL=1` e deixe `ARARA_SAGA_PATH` ausente. O schema opcional
@@ -162,7 +162,20 @@ dos agregados de domínio.
 - `ARARA_ADMIN_CLUSTER=1` exige `ARARA_ADMIN=1`, Keycloak e `ARARA_REDIS_URL`.
   Use o mesmo `ARARA_ADMIN_CLUSTER_PREFIX` por ambiente e um `ARARA_INSTANCE_ID`
   diferente por processo ou deixe o identificador automático.
-- O [guia de malha de serviços](https://github.com/maquineh/arara/blob/v0.9.0/docs/mesh.md)
+- O [guia de malha de serviços](https://github.com/maquineh/arara/blob/v1.0.0/docs/mesh.md)
   cobre Istio, o certificado do cliente gRPC e as credenciais mTLS usadas
   nas chamadas HTTP de saída. O chart em `deploy/helm/arara` possui as opções
   `mesh`, `saga.sql` e `eventStore.enabled`.
+
+## Contratos e SDKs em TypeScript
+
+A exportação funciona sem conexão ao banco, Vault, Keycloak ou Redis. Mantenha a configuração pública de tenants, limite e autenticação igual à do servidor.
+
+```sh
+cargo run -- export openapi > openapi.json
+cargo run -- export graphql > schema.graphql
+arara sdk openapi --input openapi.json --out rest.ts
+arara sdk graphql --input schema.graphql --out graphql.ts
+```
+
+Ative `ARARA_PORTAL=1` para disponibilizar o portal público em `/portal`. Com `ARARA_GRAPHQL=1` o portal inclui o SDL. Para a trilha transacional use `ARARA_AUDIT=1` em plan, migrate e serve, com `ARARA_AUDIT_KEY` de pelo menos 32 bytes ao servir. O bootstrap de segredos é ativado por `ARARA_VAULT_PATH` antes do início do Tokio. Veja o modelo de ambiente e os guias da versão 1.0.

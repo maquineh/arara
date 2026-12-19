@@ -202,7 +202,7 @@ fn platform_templates_include_helm_and_isolate_migrations() {
     assert!(dir.join("deploy/helm/arara/templates/mesh.yaml").is_file());
     assert!(
         app.file("deploy/helm/arara/Chart.yaml")
-            .contains("version: 0.9.0")
+            .contains("version: 1.0.0")
     );
     for setting in [
         "ARARA_GRAPHQL",

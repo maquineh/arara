@@ -68,3 +68,12 @@ pub mod flags;
 #[cfg(feature = "graphql")]
 pub mod graphql;
 pub mod resilience;
+
+#[cfg(feature = "audit")]
+pub mod audit;
+
+#[cfg(feature = "vault")]
+pub mod vault;
+
+#[cfg(feature = "portal")]
+pub mod portal;

@@ -110,6 +110,8 @@ spec:
             - secretRef:
                 name: "loja-runtime"
           env:
+            - name: ARARA_AUDIT
+              value: "0"
             - name: ARARA_OUTBOX
               value: "0"
             - name: ARARA_EVENT_STORE
@@ -128,6 +130,8 @@ spec:
               value: "loja"
             - name: ARARA_KEYCLOAK_ISSUER
               value: "https://id.example.org/realms/arara"
+            - name: ARARA_PORTAL
+              value: "0"
           volumeMounts:
             - name: tmp
               mountPath: /tmp

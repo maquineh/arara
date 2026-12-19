@@ -1,0 +1,65 @@
+// Gerado por arara sdk 1.0. Requer Fetch e URL.
+export interface ClientOptions {
+  baseUrl: string;
+  token?: string | (() => string | Promise<string>);
+  tenant?: string;
+  fetch?: typeof fetch;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly details: unknown;
+  constructor(status: number, details: unknown) {
+    super(status === 200 ? "Falha na operação GraphQL" : "HTTP " + status);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+// Evita arredondar silenciosamente IDs e quantias de 64 bits em JSON.
+function safeNumber(_key: string, value: unknown): unknown {
+  if (typeof value === "number" &&
+      (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+    throw new RangeError("Número fora do intervalo seguro de JavaScript");
+  }
+  return value;
+}
+
+function transport({ baseUrl, token, tenant, fetch: send = globalThis.fetch }: ClientOptions) {
+  const url = new URL(baseUrl);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (!(url.protocol === "https:" || (local && url.protocol === "http:")) ||
+      url.username || url.password || url.href.includes("?") || url.href.includes("#")) {
+    throw new TypeError("Use uma base HTTPS sem credenciais, consulta ou fragmento");
+  }
+  const base = url.href.replace(/\/+$/, "");
+  if (tenant !== undefined && !/^[a-z][a-z0-9_-]{0,62}$/.test(tenant)) {
+    throw new TypeError("Tenant inválido");
+  }
+  return async (method: string, path: string, body: unknown, signal?: AbortSignal, stream = false) => {
+    const headers = new Headers({ Accept: stream ? "text/event-stream" : "application/json" });
+    if (tenant) headers.set("X-Tenant-ID", tenant);
+    if (token !== undefined) {
+      const value = typeof token === "function" ? await token() : token;
+      if (!value || /[\s\x00-\x1f\x7f]/.test(value)) throw new TypeError("Token inválido");
+      headers.set("Authorization", "Bearer " + value);
+    }
+    const init: RequestInit = { method, headers, redirect: "error", credentials: "omit" };
+    if (signal) init.signal = signal;
+    if (body !== undefined) {
+      headers.set("Content-Type", "application/json");
+      init.body = JSON.stringify(body, safeNumber);
+    }
+    const response = await send(base + path, init);
+    if (!response.ok) {
+      const details: unknown = await response.json().catch(() => undefined);
+      throw new ApiError(response.status, details);
+    }
+    if (stream) return response;
+    if (response.status === 204 || response.status === 205) return undefined;
+    const text = await response.text();
+    return text ? JSON.parse(text, safeNumber) as unknown : undefined;
+  };
+}
+

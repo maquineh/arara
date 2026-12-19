@@ -1,0 +1,15 @@
+apiVersion: arara.dev/v1alpha1
+kind: AraraApplication
+metadata:
+  name: loja
+spec:
+  image: registry.example.org/equipe/loja:1.0.0
+  replicas: 2
+  runtimeSecret: loja-runtime
+  migrationSecret: loja-ddl
+  audit: true
+  eventStore: true
+  keycloak:
+    issuer: https://id.example.org/realms/arara
+    audience: loja
+    clientId: loja

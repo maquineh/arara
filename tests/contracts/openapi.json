@@ -1,0 +1,1090 @@
+{
+  "components": {
+    "schemas": {
+      "Arara.Error": {
+        "properties": {
+          "campos": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "erro": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "erro"
+        ],
+        "type": "object"
+      },
+      "Produto": {
+        "additionalProperties": false,
+        "properties": {
+          "ativo": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nome": {
+            "description": "Informe texto não vazio, sem caracteres NUL.",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "preco": {
+            "example": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nome",
+          "preco",
+          "ativo",
+          "id"
+        ],
+        "type": "object"
+      },
+      "Produto.Input": {
+        "additionalProperties": false,
+        "properties": {
+          "ativo": {
+            "type": "boolean"
+          },
+          "nome": {
+            "description": "Informe texto não vazio, sem caracteres NUL.",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "preco": {
+            "example": 0,
+            "format": "int64",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "nome",
+          "preco",
+          "ativo"
+        ],
+        "type": "object"
+      },
+      "Produto.Page": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Produto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "maximum": 4294967295,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "per_page": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total_pages": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "per_page",
+          "total",
+          "total_pages"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "description": "Cole o access token do Keycloak sem o prefixo Bearer.",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "loja",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/produtos": {
+      "get": {
+        "description": "Requer o papel de cliente `produtos:read` no Keycloak.",
+        "operationId": "listProduto",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 4294967295,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produto.Page"
+                }
+              }
+            },
+            "description": "Página de resultados",
+            "headers": {
+              "X-Arara-Cache": {
+                "description": "Resultado da consulta ao cache Redis",
+                "schema": {
+                  "enum": [
+                    "HIT",
+                    "MISS",
+                    "BYPASS"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:read"
+      },
+      "post": {
+        "description": "Requer o papel de cliente `produtos:write` no Keycloak.",
+        "operationId": "createProduto",
+        "parameters": [
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Produto.Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produto"
+                }
+              }
+            },
+            "description": "Registro criado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Conflito de integridade"
+          },
+          "413": {
+            "description": "Corpo acima do limite"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Envie application/json"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Criar",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:write"
+      }
+    },
+    "/produtos/events": {
+      "get": {
+        "description": "Requer o papel de cliente `produtos:read` no Keycloak.",
+        "operationId": "eventsProduto",
+        "parameters": [
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Fluxo de eventos de invalidação"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Assinar eventos de gravação via SSE",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:read",
+        "x-websocket": "/produtos/ws"
+      }
+    },
+    "/produtos/stream-ticket": {
+      "post": {
+        "description": "Requer o papel de cliente `produtos:read` no Keycloak.",
+        "operationId": "ticketProduto",
+        "parameters": [
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "expires_in": {
+                      "maximum": 30,
+                      "type": "integer"
+                    },
+                    "ticket": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ticket",
+                    "expires_in"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Ticket local válido por até 30 segundos"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Emitir ticket de uso único para SSE ou WebSocket",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:read"
+      }
+    },
+    "/produtos/{id}": {
+      "delete": {
+        "description": "Requer o papel de cliente `produtos:delete` no Keycloak.",
+        "operationId": "deleteProduto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Registro excluído"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Conflito de integridade"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Excluir",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:delete"
+      },
+      "get": {
+        "description": "Requer o papel de cliente `produtos:read` no Keycloak.",
+        "operationId": "getProduto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produto"
+                }
+              }
+            },
+            "description": "Registro",
+            "headers": {
+              "X-Arara-Cache": {
+                "description": "Resultado da consulta ao cache Redis",
+                "schema": {
+                  "enum": [
+                    "HIT",
+                    "MISS",
+                    "BYPASS"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Registro não encontrado"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:read"
+      },
+      "put": {
+        "description": "Requer o papel de cliente `produtos:write` no Keycloak.",
+        "operationId": "updateProduto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Identificador autorizado pelo papel de cliente tenant:<id>.",
+            "in": "header",
+            "name": "X-Tenant-ID",
+            "required": true,
+            "schema": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Produto.Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produto"
+                }
+              }
+            },
+            "description": "Registro"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Parâmetros ou JSON malformados"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Token ausente ou inválido"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Permissão insuficiente"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Registro não encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Conflito de integridade"
+          },
+          "413": {
+            "description": "Corpo acima do limite"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Envie application/json"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Dados inválidos"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Cota esgotada. Consulte Retry-After"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Falha de persistência"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arara.Error"
+                }
+              }
+            },
+            "description": "Serviço de autorização ou cota indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Substituir",
+        "tags": [
+          "Produto"
+        ],
+        "x-keycloak-role": "produtos:write"
+      }
+    }
+  }
+}

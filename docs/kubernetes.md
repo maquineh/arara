@@ -1,6 +1,6 @@
 # Kubernetes e Helm
 
-A aplicação gerada usa a mesma imagem para `plan`, `migrate` e `serve`. O [chart Helm](../deploy/helm/arara) instala a API por padrão. Os [manifests nativos](../deploy/kubernetes) são a renderização do exemplo `loja`. Escolha uma das duas formas de instalação para cada aplicação. O banco, o Keycloak, os brokers, o Redis e o registro de imagens são externos.
+A aplicação gerada usa a mesma imagem para `plan`, `migrate` e `serve`. O [chart Helm](../deploy/helm/arara) instala a API por padrão. Os [manifests nativos](../deploy/kubernetes) são a renderização do exemplo `loja`. O [operador](operator.md) também pode gerenciar a API HTTP. Use um único gerenciador por aplicação. O banco, o Keycloak, os brokers, o Redis e o registro de imagens são externos.
 
 ## Preparar a imagem e os acessos
 
@@ -40,7 +40,7 @@ settings:
   ARARA_KEYCLOAK_CLIENT_ID: loja
 ```
 
-Rode os comandos na raiz que contém `deploy/`. Confira o YAML e a imagem de todos os recursos. Para múltiplos tenants, crie os schemas e configure, por exemplo, `tenants: "acme:loja_a,bravo:loja_b"` antes dos três passos. Use os mesmos valores de `outbox.enabled`, `eventStore.enabled`, `saga.sql` e `saga.schema` nos Jobs e no servidor. Se o perfil Istio estiver ativo, inclua os valores da [malha](mesh.md) já no planejamento.
+Rode os comandos na raiz que contém `deploy/`. Confira o YAML e a imagem de todos os recursos. Para múltiplos tenants, crie os schemas e configure, por exemplo, `tenants: "acme:loja_a,bravo:loja_b"` antes dos três passos. Use os mesmos valores de `audit.enabled`, `outbox.enabled`, `eventStore.enabled`, `saga.sql` e `saga.schema` nos Jobs e no servidor. Se o perfil Istio estiver ativo, inclua os valores da [malha](mesh.md) já no planejamento.
 
 ```sh
 ns=aplicacoes
@@ -111,7 +111,22 @@ grpc:
 - **gRPC** usa a porta 50051 do Service interno e um Secret TLS montado em `/etc/arara/grpc`. Defina `ARARA_GRPC_TOKEN` no Secret da API. A exposição de gRPC a outros clusters requer gerenciamento de acesso e configuração de HTTP/2 no ponto de entrada.
 - **Painel** usa [Arara Admin](admin.md) em `/admin` com Keycloak. Para Prometheus, configure o token de coleta no Secret. Não publique essas rotas no Ingress aberto.
 
-## Integrações da v0.9
+## Auditoria e portal do desenvolvedor
+
+Para habilitar auditoria e portal, mescle as opções abaixo aos valores do chart antes de renderizar os Jobs de `plan` e `migrate`.
+
+```yaml
+audit:
+  enabled: true
+settings:
+  ARARA_PORTAL: "1"
+```
+
+O chart passa `ARARA_AUDIT=1` aos dois Jobs e ao servidor. Provisione `ARARA_AUDIT_KEY` com pelo menos 32 bytes aleatórios no Secret de execução, com o mesmo valor em todas as réplicas. Reserve a chave ao servidor e mantenha-a fora do arquivo de valores.
+
+A opção `ARARA_PORTAL` ativa `/portal` somente no servidor. O portal disponibiliza o contrato OpenAPI e, com `ARARA_GRAPHQL: "1"`, o SDL GraphQL. Trate esses documentos como públicos para quem puder acessar essa rota. Revise o Ingress antes de expô-los.
+
+## Saga, eventos e GraphQL
 
 Para usar [Saga distribuída](saga.md) e [CQRS e Event Sourcing](cqrs.md), habilite as opções correspondentes antes do planejamento. O diário SQL usa o mesmo banco de escrita em todas as réplicas. O schema de Saga é opcional e deve existir. Garanta que os dois usuários, de migração e execução, resolvam os mesmos objetos do banco. O chart rejeita combinar SQL com o PVC do SQLite.
 

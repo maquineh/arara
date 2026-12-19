@@ -59,7 +59,7 @@ fn new_selects_provider_and_never_replaces_an_existing_project() {
     let app = tmp.app();
     cli(&tmp.0, &["new", "loja"], false);
     let manifest = fs::read_to_string(app.join("Cargo.toml")).unwrap();
-    assert!(manifest.contains("tag = \"v0.9.0\""));
+    assert!(manifest.contains("tag = \"v1.0.0\""));
     assert!(manifest.contains("[\"crud\", \"oracle\"]"));
     assert!(
         fs::read_to_string(app.join("src/main.rs"))
@@ -235,4 +235,19 @@ fn refuses_a_symlinked_api_directory() {
     std::os::unix::fs::symlink(&outside, &dir).unwrap();
     cli(&app, &["generate", "crud", "item", "nome:string"], false);
     assert_eq!(fs::read_dir(outside).unwrap().count(), 1);
+}
+
+#[test]
+fn public_registry_uses_the_framework_package_and_preserves_the_rust_name() {
+    let tmp = Sandbox::new();
+    cli(&tmp.0, &["new", "loja", "--registry", "--git"], false);
+    cli(
+        &tmp.0,
+        &["new", "loja", "--registry", "--arara-path", "."],
+        false,
+    );
+    cli(&tmp.0, &["new", "loja", "--registry"], true);
+    let manifest = fs::read_to_string(tmp.app().join("Cargo.toml")).unwrap();
+    assert!(manifest.contains(r#"arara = { package = "arara-web", version = "1.0.0","#));
+    assert!(!manifest.contains("git ="));
 }

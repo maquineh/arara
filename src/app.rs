@@ -33,6 +33,8 @@ type Filter = Box<dyn FnOnce(Router) -> Router + Send>;
 /// registradas depois deles, e são montados ao chamar `into_router` ou `run`.
 #[must_use]
 pub struct App {
+    #[cfg(feature = "audit")]
+    pub(crate) audit: Option<crate::audit::Audit>,
     #[cfg(feature = "observability")]
     pub(crate) observability: Option<crate::observability::Observability>,
     router: Router,
@@ -47,6 +49,8 @@ impl Default for App {
         Self {
             #[cfg(feature = "observability")]
             observability: None,
+            #[cfg(feature = "audit")]
+            audit: None,
             router: Router::new(),
             filters: Vec::new(),
             origins: Vec::new(),
@@ -245,6 +249,10 @@ impl App {
         if let Some(obs) = self.observability {
             router = obs.layer(router);
         }
+        #[cfg(feature = "audit")]
+        if let Some(audit) = self.audit {
+            router = audit.layer(router);
+        }
         router.layer(from_fn(envelope))
     }
 
@@ -272,7 +280,18 @@ async fn envelope(mut request: Request, next: Next) -> Response {
     let request_id = format!("{:032x}", rand::random::<u128>());
     let id = HeaderValue::from_str(&request_id).expect("hexadecimal é um cabeçalho válido");
     request.headers_mut().insert("x-request-id", id.clone());
-    let method = request.method().clone();
+    let method = match *request.method() {
+        Method::GET
+        | Method::HEAD
+        | Method::POST
+        | Method::PUT
+        | Method::DELETE
+        | Method::PATCH
+        | Method::OPTIONS
+        | Method::CONNECT
+        | Method::TRACE => request.method().to_string(),
+        _ => "OTHER".to_string(),
+    };
     // Nunca registrar URI, valores de parâmetros, cabeçalhos ou corpo.
     let route = request.extensions().get::<MatchedPath>().cloned();
     let mut response = next.run(request).await;

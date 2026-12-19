@@ -58,6 +58,8 @@ spec:
             - secretRef:
                 name: "loja-ddl"
           env:
+            - name: ARARA_AUDIT
+              value: "0"
             - name: ARARA_OUTBOX
               value: "0"
             - name: ARARA_EVENT_STORE

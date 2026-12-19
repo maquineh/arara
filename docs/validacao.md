@@ -1,4 +1,24 @@
-# Validação do Arara 0.9.0
+# Validação do Arara 1.0.0
+
+**310 testes Rust passaram no workspace principal e 7 no Operator.** Na suíte principal, 268 passaram localmente e 42 em execuções de integração. Os outros 21 exigem [Oracle 19c e OCI](oracle19c.md). O driver, os contratos Oracle, a sonda e uma API com esse driver compilaram. Não houve conexão a uma instância Oracle. A contagem exclui repetições sob outras features.
+
+| Integração | Resultado |
+| --- | --- |
+| PostgreSQL 17.12 com TLS | 29 testes, incluindo isolamento de auditoria por tenant e rollback quando a gravação da trilha falha |
+| Redis, RabbitMQ e Kafka | 8, 2 e 1 testes. O cenário de jobs também foi repetido com TLS |
+| OIDC e Compose | 1 teste de descoberta dos quatro emissores e 1 de configuração para ambos os drivers |
+| Aplicação gerada | 202 verificações HTTP com Keycloak 26.4.2, incluindo equivalência entre portal e exportação offline. Entregas locais via WS e SSE e entre duas instâncias com Redis |
+| [SDKs](sdk.md) | TypeScript 5.9.3 em modo estrito e Node.js 24. CRUD e leitura GraphQL por HTTP com PostgreSQL. Mutações GraphQL e SSE com Fetch simulado |
+| [Vault](vault.md) | Vault 1.20.4 local com TLS e KV v2, token restrito, migração, POST, GET, auditoria e métricas. Login por Kubernetes com resposta simulada |
+| [Portal](portal.md) | Chromium em 320, 390, 860 e 1420 px. Busca, cópia e navegação, download dos contratos e consulta GraphQL |
+| [Operator](operator.md) | 7 testes com API Kubernetes simulada e validação dos recursos por kubeconform |
+| Helm e mTLS | 26 recursos válidos, quatro políticas Istio e testes de cliente e servidor com certificados em HTTP e gRPC |
+| [Carga](carga-integrada.md) | 18.432 chamadas medidas sem falhas, 4.816 gravações correlacionadas com a trilha SQL. Rodadas curtas em loopback |
+| [Distribuição](publicacao.md) | 6 pacotes verificados por Cargo e consumidos em aplicação isolada. Simulação do envio ao crates.io concluída. Publicação pública pendente de credencial |
+
+Use `cargo test --locked --workspace --all-features` e `cargo test --locked --manifest-path operator/Cargo.toml` como ponto de partida. O [guia do Operator](operator.md) explica a validação adicional com kubeconform. O [roteiro da API](testes-api.md) descreve os serviços externos. Passaram também Rustfmt, Clippy com erros para avisos, Rustdoc e os projetos gerados com três recursos para os dois drivers. Não houve implantação em um cluster Kubernetes, execução da malha em cluster ou construção de imagem com Docker.
+
+## Histórico da v0.9.0
 
 **290 testes Rust distintos passaram** em Linux com Rust 1.98. Dos 310 testes do workspace, 249 rodaram com todas as features na suíte local e 41 em rodadas de integração externa. Os 20 testes que faltam exigem Oracle Client e uma instância Oracle de teste. As repetições com configurações diferentes não aumentam os totais.
 

@@ -131,6 +131,8 @@ envFrom:
   - secretRef:
       name: {{ ternary .Values.existingSecret .Values.migrationSecret $api | quote }}
 env:
+  - name: ARARA_AUDIT
+    value: {{ ternary "1" "0" .Values.audit.enabled | quote }}
   - name: ARARA_OUTBOX
     value: {{ ternary "1" "0" .Values.outbox.enabled | quote }}
   - name: ARARA_EVENT_STORE

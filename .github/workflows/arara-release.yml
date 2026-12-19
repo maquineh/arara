@@ -1,0 +1,64 @@
+name: Arara 1.0
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operação manual
+        type: choice
+        required: true
+        default: simular
+        options:
+          - simular
+          - oracle19c
+          - publicar
+permissions:
+  contents: read
+concurrency:
+  group: arara-release
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup default 1.98.0
+      - run: cargo test --workspace --all-features --locked
+      - run: cargo test --manifest-path operator/Cargo.toml --locked
+      - if: inputs.operation == 'simular'
+        run: bash release/publish.sh --dry-run
+
+  oracle:
+    needs: verificar
+    if: inputs.operation == 'oracle19c' && github.ref == 'refs/tags/v1.0.0'
+    runs-on: [self-hosted, linux, oracle19c]
+    timeout-minutes: 45
+    environment: oracle19c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash release/oracle19c.sh
+        env:
+          ARARA_ORACLE_USER: ${{ secrets.ARARA_ORACLE_USER }}
+          ARARA_ORACLE_PASSWORD: ${{ secrets.ARARA_ORACLE_PASSWORD }}
+          ARARA_ORACLE_DSN: ${{ secrets.ARARA_ORACLE_DSN }}
+          ARARA_ORACLE_TEST_SCHEMA: ${{ vars.ARARA_ORACLE_TEST_SCHEMA }}
+
+  publicar:
+    needs: verificar
+    if: inputs.operation == 'publicar' && github.ref == 'refs/tags/v1.0.0'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup default 1.98.0
+      - run: bash release/publish.sh --publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

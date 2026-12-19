@@ -23,6 +23,7 @@ databaseFilesSecret: db-files
 tenants: acme:loja_a,bravo:loja_b
 outbox: {enabled: true}
 eventStore: {enabled: true}
+audit: {enabled: true}
 saga: {sql: true, schema: saga_shared}
 mesh:
   enabled: true
@@ -34,6 +35,7 @@ settings:
   ARARA_ADMIN_CLUSTER: "1"
   ARARA_ADMIN_CLUSTER_PREFIX: loja-dev
   ARARA_GRAPHQL: "1"
+  ARARA_PORTAL: "1"
   ARARA_FLAGS: '{"estoque":true}'
   ARARA_RESILIENCE: '{"estoque":{"attempts":2,"max_concurrent":32}}'
   ARARA_DURABLE_BACKEND: kafka
@@ -74,6 +76,7 @@ for bad in mode=drop replicaCount=0 migrationSecret=loja-runtime grpc.enabled=tr
     ingress.enabled=true 'ingress.paths[0]=/admin' 'ingress.paths[0]=/' \
     networkPolicy.enabled=true autoscaling.minReplicas=7 saga.existingClaim=diario \
     replicaCount=1,saga.existingClaim=diario,autoscaling.enabled=true \
+    settings.ARARA_PORTAL=invalid audit.enabled=invalid settings.ARARA_AUDIT_KEY=invalid \
     settings.ARARA_KAFKA_PASSWORD=invalid settings.ARARA_SAGA_PATH=invalid \
     saga.schema=demo replicaCount=1,saga.sql=true,saga.existingClaim=diario \
     grpc.clientCaSecret=clients settings.ARARA_MTLS_KEY=invalid \
@@ -112,6 +115,9 @@ if not __debug__:
     raise RuntimeError("Execute sem PYTHONOPTIMIZE")
 for name in ["api.yaml", "plan.yaml", "migrate.yaml"]:
     assert read((Path("kubernetes") / name).read_text()) == read((tmp / name).read_text()), name
+default = pod(resources("api.yaml")["Deployment"])["containers"][0]
+default_env = {item["name"]: item["value"] for item in default["env"]}
+assert default_env["ARARA_AUDIT"] == default_env["ARARA_PORTAL"] == "0"
 for name in ["plan.yaml", "migrate.yaml", "preview.yaml", "ddl.yaml"]:
     result = resources(name)
     assert list(result) == ["Job"]
@@ -122,7 +128,7 @@ for name in ["plan.yaml", "migrate.yaml", "preview.yaml", "ddl.yaml"]:
     task = pod(job)["containers"][0]
     assert task["envFrom"] == [{"secretRef": {"name": "loja-ddl"}}]
     params = {item["name"]: item["value"] for item in task["env"]}
-    expected = dict.fromkeys(["ARARA_OUTBOX", "ARARA_EVENT_STORE", "ARARA_SAGA_SQL"], "1" if enhanced else "0")
+    expected = dict.fromkeys(["ARARA_AUDIT", "ARARA_OUTBOX", "ARARA_EVENT_STORE", "ARARA_SAGA_SQL"], "1" if enhanced else "0")
     if enhanced:
         expected.update(ARARA_TENANTS="acme:loja_a,bravo:loja_b", ARARA_SAGA_SCHEMA="saga_shared")
         assert job["spec"]["template"]["metadata"]["labels"]["sidecar.istio.io/inject"] == "false"
@@ -188,7 +194,7 @@ assert api["envFrom"] == [{"secretRef": {"name": "loja-runtime"}}]
 env = {entry["name"]: entry for entry in api["env"]}
 assert len(env) == len(api["env"])
 assert env["ARARA_INSTANCE_ID"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
-for key in ["ARARA_ADMIN_CLUSTER","ARARA_EVENT_STORE","ARARA_OUTBOX","ARARA_SAGA_SQL","ARARA_GRAPHQL"]:
+for key in ["ARARA_AUDIT","ARARA_PORTAL","ARARA_ADMIN_CLUSTER","ARARA_EVENT_STORE","ARARA_OUTBOX","ARARA_SAGA_SQL","ARARA_GRAPHQL"]:
     assert env[key]["value"] == "1"
 assert env["ARARA_SAGA_SCHEMA"]["value"] == "saga_shared" and "ARARA_SAGA_PATH" not in env
 assert {"ARARA_FLAGS", "ARARA_RESILIENCE", "ARARA_GATEWAY_ROUTES", "ARARA_ADMIN_CLUSTER_PREFIX"} <= set(env)

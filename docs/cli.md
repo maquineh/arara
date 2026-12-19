@@ -21,9 +21,10 @@ A CLI aceita um diretório novo, sem sobrescrever um projeto existente. O banco 
 | --- | --- |
 | Caminho absoluto da cópia que instalou a CLI | `arara new loja` |
 | Caminho de outra cópia local | `arara new loja --arara-path ../arara` |
-| Git com tag `v0.9.0` | `arara new loja --git` |
+| Git com tag `v1.0.0` | `arara new loja --git` |
+| Distribuição pública após envio ao crates.io | `arara new loja --registry` |
 
-Se a cópia de instalação já não existir, a CLI usa a dependência Git. Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
+Se a cópia de instalação já não existir, a CLI do checkout usa a dependência Git. A CLI empacotada para o crates.io usa `arara-web` por padrão. Consulte o [guia de distribuição](publicacao.md). Para compartilhar o aplicativo entre máquinas, prefira `--git` ou ajuste o caminho em `Cargo.toml`. O Git precisa de acesso ao repositório privado, inclusive em CI. Gere e versione o `Cargo.lock` do aplicativo.
 
 A CLI também cria `Dockerfile`, `compose.yaml`, `.dockerignore` e os exemplos de [controllers](controllers.md) e [jobs](jobs.md). O guia de [Docker](docker.md) descreve o contexto adicional usado para compilar o projeto no contêiner. O perfil `jobs` inclui RabbitMQ e worker.
 
@@ -99,14 +100,19 @@ http.run("127.0.0.1:3000").await?;
 
 Para manter os três comandos e injetar serviços no mesmo servidor, veja [Application::with_app](controllers.md). O filtro de permissões se aplica às rotas geradas. Nesse exemplo `/health` é público. Para proteger um handler próprio, veja o [filtro de papéis](keycloak.md). Consulte o [teste reproduzível da aplicação](testes-api.md) para verificar o fluxo completo.
 
-## Atualizar para 0.9
+## Atualizar para 1.0
 
-Atualize a dependência do projeto para `v0.9.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
+Siga o [guia de atualização](estabilidade.md) para incorporar o carregamento de segredos antes do Tokio e a exportação offline com `cargo run -- export openapi` e `cargo run -- export graphql`. O [guia dos SDKs](sdk.md) explica os comandos `arara sdk openapi` e `arara sdk graphql`.
+
+Atualize a dependência do projeto para `v1.0.0` ou use a cópia local correspondente. Reinstale a CLI, confira as mudanças do `Cargo.lock` e rode `cargo test`. A atualização da CLI preserva os arquivos já gerados. Para seguir as mudanças dos templates, crie um projeto separado e compare `src/main.rs`, `.env.example`, `Cargo.toml` e `compose.yaml`.
 
 Nos projetos novos, `default = ["platform"]` e `platform = ["arara/platform"]` ficam em `[features]`. Em um projeto existente, acrescente essas entradas, preservando suas demais features e a dependência com `crud` e o driver do banco. Para uma compilação sem a plataforma, rode `cargo build --no-default-features` e desative as opções que a exigem. A CLI, o framework e o projeto gerado passam a exigir Rust 1.89. O ORM mantém o próprio manifesto. A integração automática ocorre no comando `serve`. Quem monta seu próprio servidor pode escolher `gateway`, `grpc`, `durable`, `outbox`, `saga`, `saga-sql`, `graphql`, `flags` e `cqrs` separadamente no crate `arara`.
 
 | Ativação | Efeito |
 | --- | --- |
+| `ARARA_AUDIT=1` | Ativa a [auditoria](audit.md) nos três comandos. O servidor exige `ARARA_AUDIT_KEY` |
+| `ARARA_VAULT_PATH` | Ativa a leitura de [segredos](vault.md) antes de abrir conexões. Configure o endereço e uma forma de autenticação |
+| `ARARA_PORTAL=1` | Registra o [portal](portal.md) e os contratos públicos |
 | `ARARA_SAGA_SQL=1` | Ativa o [diário distribuído](saga.md) no banco de escrita. Permite `ARARA_SAGA_SCHEMA` e exige que `ARARA_SAGA_PATH` esteja ausente |
 | `ARARA_EVENT_STORE=1` | Instala `Inject<EventStores>` com acesso aos fluxos por tenant. Em modo de tenant único sem schemas, também registra `Inject<EventStore>`. Consulte [CQRS](cqrs.md) |
 | `ARARA_GRAPHQL=1` | Registra `POST /graphql` com leituras dos recursos gerados. Para métodos específicos da aplicação, consulte [GraphQL](graphql.md) |

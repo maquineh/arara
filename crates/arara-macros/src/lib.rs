@@ -12,7 +12,7 @@ use syn::{
 };
 
 fn arara() -> Tokens {
-    match crate_name("arara") {
+    match crate_name("arara-web").or_else(|_| crate_name("arara")) {
         Ok(FoundCrate::Name(name)) => {
             let ident = format_ident!("{name}");
             quote!(::#ident)

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import secrets
 from select import select
-from subprocess import PIPE, Popen
+from subprocess import PIPE, Popen, check_output
 import sys
 
 if not __debug__ or os.getenv("ARARA_CLI_E2E") != "1" or len(sys.argv) != 2:
@@ -19,7 +19,7 @@ for key in ("ARARA_RATE_LIMIT", "ARARA_RATE_WINDOW_SECONDS", "ARARA_TENANTS"):
     config.pop(key, None)
 if multitenant:
     config["ARARA_TENANTS"] = "acme:loja_a,bravo:loja_b"
-config.update(ARARA_BIND="127.0.0.1:0", ARARA_DEV_NO_AUTH="0", ARARA_GRAPHQL="1",
+config.update(ARARA_BIND="127.0.0.1:0", ARARA_DEV_NO_AUTH="0", ARARA_GRAPHQL="1", ARARA_PORTAL="1",
               ARARA_REDIS_PREFIX="graphql-" + secrets.token_hex(12))
 checks = 0
 
@@ -39,6 +39,8 @@ def call(path, body, status=200, identity="READER", tenant="acme", method="POST"
             assert res.getheader("Cache-Control") == "no-store"
         data = res.read()
         checks += 1
+        if path == "/portal/schema.graphql":
+            return data.decode()
         return json.loads(data) if data else None
 
 
@@ -48,6 +50,15 @@ with Popen([binary, "serve"], env=config, stdout=PIPE, text=True) as process:
         line = process.stdout.readline()
         assert line.startswith("Swagger UI em http://127.0.0.1:"), line
         port = int(line.split(":")[-1].split("/")[0])
+        # O contrato publicado e a exportação offline têm os mesmos recursos e permissões.
+        offline = {k: v for k, v in config.items()
+                   if k in {"PATH", "ARARA_TENANTS", "ARARA_BIND", "ARARA_DEV_NO_AUTH"}}
+        offline["ARARA_VAULT_PATH"] = "inacessivel"
+        rest = json.loads(check_output([binary, "export", "openapi"], env=offline))
+        graphql = check_output([binary, "export", "graphql"], env=offline).decode()
+        for path in ("/portal/openapi.json", "/openapi.json"):
+            assert rest == call(path, None, identity=None, method="GET")
+        assert graphql == call("/portal/schema.graphql", None, identity=None, method="GET")
         product = {"nome": "Teste GraphQL", "preco": 250, "ativo": True}
         row = call("/produtos", product, 201, "WRITER")
         key = str(row["id"])

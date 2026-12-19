@@ -1,9 +1,11 @@
 [package]
 name = "arara-macros"
-version = "0.9.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.89"
 publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/maquineh/arara"
 description = "Controllers, rotas e injeção de dependências para Arara"
 
 [lib]

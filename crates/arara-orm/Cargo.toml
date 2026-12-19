@@ -4,6 +4,8 @@ version = "0.4.1"
 edition = "2024"
 rust-version = "1.88"
 publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/maquineh/arara"
 description = "ORM assíncrono para PostgreSQL e Oracle, independente do Arara Web"
 
 [features]

@@ -103,10 +103,30 @@ impl Application {
             None => app,
         };
         self.base = obs.instrument(app);
+        #[cfg(feature = "platform")]
+        let meta = (
+            self.title.clone(),
+            auth.is_some(),
+            options.tenants.enabled(),
+            options.limiter.is_some(),
+        );
         let (app, controllers, specs) =
             self.assemble(db, auth.clone(), cache, options, bus.clone());
         #[cfg(feature = "platform")]
-        let app = if super::flag("ARARA_GRAPHQL")? {
+        let graph = super::flag("ARARA_GRAPHQL")?;
+        #[cfg(feature = "platform")]
+        let app = if super::flag("ARARA_PORTAL")? {
+            let (title, protected, tenants, limited) = meta;
+            let spec = crate::openapi::crud_document(&title, &specs, protected, tenants, limited);
+            let sdl = graph
+                .then(|| crate::graphql::crud_sdl(&specs))
+                .transpose()?;
+            app.merge(crate::portal::router(&title, spec, sdl))
+        } else {
+            app
+        };
+        #[cfg(feature = "platform")]
+        let app = if graph {
             app.merge(crate::graphql::crud_router(controllers, &specs, auth)?)
         } else {
             app

@@ -1,0 +1,95 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: araraapplications.arara.dev
+spec:
+  group: arara.dev
+  names:
+    plural: araraapplications
+    singular: araraapplication
+    kind: AraraApplication
+    shortNames: [araraapp]
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Phase, type: string, jsonPath: .status.phase}
+        - {name: Reason, type: string, jsonPath: .status.reason}
+        - {name: Ready, type: integer, jsonPath: .status.readyReplicas}
+        - {name: Desired, type: integer, jsonPath: .spec.replicas}
+        - {name: Observed, type: integer, jsonPath: .status.observedGeneration}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          x-kubernetes-validations:
+            - rule: "self.metadata.name.matches('^[a-z0-9]([-a-z0-9]{0,55}[a-z0-9])?$')"
+              message: Use um nome DNS de até 57 caracteres sem pontos.
+          properties:
+            apiVersion: {type: string}
+            kind: {type: string}
+            metadata: {type: object}
+            spec:
+              type: object
+              required: [image, runtimeSecret, migrationSecret, keycloak]
+              x-kubernetes-validations:
+                - rule: 'self.runtimeSecret != self.migrationSecret'
+                  message: Separe as credenciais de execução e migração.
+                - rule: '!has(self.databaseFilesSecret) || (self.databaseFilesSecret != self.runtimeSecret && self.databaseFilesSecret != self.migrationSecret)'
+                  message: Use um Secret separado para os arquivos de banco.
+              properties:
+                image:
+                  type: string
+                  maxLength: 512
+                  pattern: '^[a-zA-Z0-9][a-zA-Z0-9._/:-]*(@sha256:[a-f0-9]{64})?$'
+                replicas:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  default: 2
+                runtimeSecret:
+                  type: string
+                  pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
+                migrationSecret:
+                  type: string
+                  description: Nome reservado ao Job de migração externo. O operador nunca o monta.
+                  pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
+                databaseFilesSecret:
+                  type: string
+                  description: Arquivos de confiança do servidor em /etc/arara/db.
+                  pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
+                audit: {type: boolean, default: false}
+                eventStore: {type: boolean, default: false}
+                portal: {type: boolean, default: false}
+                graphql: {type: boolean, default: false}
+                keycloak:
+                  type: object
+                  required: [issuer, audience, clientId]
+                  properties:
+                    issuer: {type: string, maxLength: 2048, pattern: '^https://[^@?#$ ]+$'}
+                    audience: {type: string, minLength: 1, maxLength: 256}
+                    clientId: {type: string, minLength: 1, maxLength: 256}
+            status:
+              type: object
+              properties:
+                observedGeneration: {type: integer, format: int64}
+                phase: {type: string, enum: [Progressing, Ready, Error]}
+                reason: {type: string}
+                readyReplicas: {type: integer, format: int32}
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, observedGeneration, reason, lastTransitionTime]
+                    properties:
+                      type: {type: string}
+                      status: {type: string, enum: ["True", "False"]}
+                      reason: {type: string}
+                      observedGeneration: {type: integer, format: int64}
+                      lastTransitionTime: {type: string, format: date-time}

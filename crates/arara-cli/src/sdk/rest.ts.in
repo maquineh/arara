@@ -1,0 +1,39 @@
+interface Route {
+  method: string;
+  path: string;
+  query: Record<string, boolean>;
+  tenant: boolean;
+  body: boolean | null;
+  stream: boolean;
+}
+
+function parameter(value: unknown): string {
+  if (!["string", "number", "boolean"].includes(typeof value)) {
+    throw new TypeError("Parâmetro ausente ou inválido");
+  }
+  return String(safeNumber("", value));
+}
+
+export function createClient(options: ClientOptions) {
+  const request = transport(options);
+  const tenant = options.tenant;
+  async function call<T>(route: Route, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    if (route.tenant && !tenant) throw new TypeError("Tenant obrigatório");
+    const path = route.path.replace(/\{([^{}]+)\}/g, (_, key: string) => {
+      const value = parameter(args[key]);
+      if (!value || value === "." || value === ".." || /[\/\\\x00-\x1f\x7f]/.test(value)) {
+        throw new TypeError("Segmento de URL inválido");
+      }
+      return encodeURIComponent(value);
+    });
+    const query = new URLSearchParams();
+    for (const [key, required] of Object.entries(route.query)) {
+      const value = Object.prototype.hasOwnProperty.call(args, key) ? args[key] : undefined;
+      if (required || value !== undefined) query.set(key, parameter(value));
+    }
+    const url = query.size ? path + "?" + query.toString() : path;
+    const body = route.body === null ? undefined : args["body"];
+    if (route.body && body === undefined) throw new TypeError("Corpo obrigatório");
+    return await request(route.method, url, body, signal, route.stream) as T;
+  }
+  return {

@@ -1,0 +1,12 @@
+export function createClient(options: ClientOptions) {
+  const request = transport(options);
+  async function execute<T>(field: string, query: string, variables: object, signal?: AbortSignal): Promise<T> {
+    const result = await request("POST", "/graphql", { query, variables }, signal) as
+      { errors?: unknown[]; data?: Record<string, unknown> } | undefined;
+    if (result?.errors?.length) throw new ApiError(200, result.errors);
+    if (!result?.data || !Object.prototype.hasOwnProperty.call(result.data, field)) {
+      throw new TypeError("Resposta GraphQL inválida");
+    }
+    return result.data[field] as T;
+  }
+  return {

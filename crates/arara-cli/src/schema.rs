@@ -75,6 +75,8 @@ impl Resource {
                     | "health"
                     | "gateway"
                     | "admin"
+                    | "arara_audit"
+                    | "portal"
                     | "metrics"
                     | "graphql"
                     | "arara_sagas_v2"

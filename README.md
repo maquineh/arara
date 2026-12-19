@@ -1,8 +1,45 @@
-# Arara 0.9.0
+# Arara 1.0.0
 
 O Arara é um microframework Rust com rotas inspiradas no Sinatra. A CLI cria uma aplicação para PostgreSQL ou Oracle e gera uma API por recurso, com DTOs validados, documentação interativa e permissões do Keycloak. O Redis é opcional. O [Arara ORM 0.4.1](crates/arara-orm) continua independente do framework.
 
-## Novidades da v0.9
+## Primeiros passos na v1.0
+
+Use Rust 1.89 ou posterior. O workspace foi testado com Rust 1.98. Para ver a API de produtos em memória, execute na raiz do repositório e abra [o portal local](http://127.0.0.1:3110/portal).
+
+```sh
+cargo run --locked --no-default-features --features portal --example portal
+```
+
+![Portal do desenvolvedor com rotas, contratos e exemplos](docs/portal.png)
+
+Para criar uma API e gerar os dois clientes sem configurar o banco, abra um novo terminal no mesmo diretório.
+
+```sh
+cargo install --locked --path crates/arara-cli
+arara new loja --arara-path "$PWD"
+cd loja
+arara generate crud produto nome:string:max=120 preco:i64:min=0 ativo:bool
+cargo run -- export openapi > openapi.json
+cargo run -- export graphql > schema.graphql
+arara sdk openapi --input openapi.json --out rest.ts
+arara sdk graphql --input schema.graphql --out graphql.ts
+```
+
+| Recurso | Guia |
+| --- | --- |
+| APIs da série 1.x | [Compatibilidade, contratos de referência e atualização da v0.9](docs/estabilidade.md) |
+| SDKs TypeScript | [Tipos e clientes de OpenAPI e GraphQL](docs/sdk.md) |
+| Portal do desenvolvedor | [Busca, contratos e exemplos no navegador](docs/portal.md) |
+| Auditoria | [Log HTTP e alterações de dados na transação do CRUD](docs/audit.md) |
+| HashiCorp Vault | [KV v2, TLS, token em arquivo e autenticação Kubernetes](docs/vault.md) |
+| Kubernetes Operator | [Instalação, CRD e reconciliação por namespace](docs/operator.md) |
+| Desempenho | [Ensaio com autenticação, Redis, PostgreSQL e auditoria](docs/carga-integrada.md) |
+| Homologação | [Resultados da versão](docs/validacao.md) e [execução pendente no Oracle 19c](docs/oracle19c.md) |
+| Pacotes | [Preparação, simulação e publicação no crates.io](docs/publicacao.md) |
+
+O código do Arara é distribuído sob [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE), à escolha de quem usa. A distribuição no crates.io foi simulada. Até a publicação pelo mantenedor, use a cópia local ou a tag Git. O nome escolhido para distribuição é `arara-web`, importado em Rust como `arara`.
+
+## Serviços distribuídos
 
 | Recurso | Como usar |
 | --- | --- |
@@ -17,7 +54,7 @@ O Arara é um microframework Rust com rotas inspiradas no Sinatra. A CLI cria um
 
 ![Arara Admin com quatro réplicas do catálogo e 944 requisições de teste](docs/instancias.png)
 
-### Começar pela v0.9
+### Exemplos de políticas e GraphQL
 
 Use Rust 1.89 ou posterior. Na raiz do framework, execute o exemplo de políticas e inicie o exemplo GraphQL. Os dois funcionam localmente sem serviços externos.
 
@@ -128,7 +165,7 @@ arara generate crud produto nome:string:min=2:max=120 preco:i64:min=0 ativo:bool
 cargo check
 ```
 
-Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v0.9.0` do repositório privado.
+Para Oracle, escolha `--db oracle` na criação. A CLI usa o caminho da cópia local do Arara. Se o projeto for compartilhado com outros desenvolvedores, use `arara new loja --git` para depender da tag `v1.0.0` do repositório privado.
 
 Exporte as [variáveis de conexão](docs/bancos.md) indicadas em `.env.example`. O aplicativo lê o ambiente do processo. Para PostgreSQL, informe `ARARA_POSTGRES_URL`. Em um banco de desenvolvimento exclusivo, revise o SQL antes de aplicar as mudanças.
 
@@ -182,7 +219,7 @@ Use uma conta com acesso ao [repositório privado](https://github.com/maquineh/a
 
 ```toml
 [dependencies]
-arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v0.9.0", default-features = false, features = ["postgres"] }
+arara-orm = { git = "https://github.com/maquineh/arara.git", tag = "v1.0.0", default-features = false, features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -190,7 +227,7 @@ Para uma aplicação web que usa `arara::orm`, a dependência do framework já i
 
 ```toml
 [dependencies]
-arara = { git = "https://github.com/maquineh/arara.git", tag = "v0.9.0", default-features = false, features = ["orm", "oracle"] }
+arara = { git = "https://github.com/maquineh/arara.git", tag = "v1.0.0", default-features = false, features = ["orm", "oracle"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -253,7 +290,7 @@ Para integrar em outra aplicação, use `App::new().orm(db)` e receba `Extension
 
 ## Uso independente
 
-Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v0.9.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
+Após clonar o GitHub em uma pasta chamada `arara`, use `../arara/crates/arara-orm` como caminho da dependência. O [guia do ORM](docs/orm.md) contém um programa completo com `#[derive(Model)]`, consultas encadeadas e transações. Neste pacote, use o caminho `../arara-v1.0.0/crates/arara-orm` como dependência se a aplicação estiver na pasta vizinha. Escolha uma só cópia dos crates em cada aplicação para manter os tipos compatíveis.
 
 As [migrations da biblioteca](migrations) demonstram o cadastro de livros. A API de estoque possui histórico e migrations próprios. O banco de identidades usa os arquivos de [sql](sql).
 
@@ -298,7 +335,7 @@ Para consumir de outra aplicação Rust, coloque os dois projetos lado a lado. U
 
 ```toml
 [dependencies]
-arara = { path = "../arara-v0.9.0", features = ["orm", "postgres"] }
+arara = { path = "../arara-v1.0.0", features = ["orm", "postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
 ```
