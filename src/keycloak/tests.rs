@@ -179,6 +179,26 @@ async fn restricts_each_namespace_and_exposes_identity_through_middleware() {
 }
 
 #[tokio::test]
+async fn protected_route_only_accepts_roles_from_its_own_client() {
+    let realm = Realm::start().await;
+    let api = App::new()
+        .before(realm.auth.require("produtos:read"))
+        .get("/", || async { "ok" })
+        .into_router();
+    let mut claims = realm.claims();
+    for (client, status) in [
+        ("outra-api", StatusCode::FORBIDDEN),
+        ("loja", StatusCode::OK),
+    ] {
+        claims["resource_access"] = json!({(client): {"roles": ["produtos:read"]}});
+        let mut request = Request::new(Body::empty());
+        *request.headers_mut() = headers("a", &claims);
+        let response = api.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), status, "client {client}");
+    }
+}
+
+#[tokio::test]
 async fn requires_signed_access_token_for_this_issuer_and_audience() {
     let realm = Realm::start().await;
     let auth = &realm.auth;
