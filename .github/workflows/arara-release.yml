@@ -19,17 +19,19 @@ concurrency:
 
 jobs:
   verificar:
+    uses: ./.github/workflows/arara-security.yml
+
+  simular:
+    needs: verificar
+    if: inputs.operation == 'simular'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
       - run: rustup default 1.98.0
-      - run: cargo test --workspace --all-features --locked
-      - run: cargo test --manifest-path operator/Cargo.toml --locked
-      - if: inputs.operation == 'simular'
-        run: bash release/publish.sh --dry-run
+      - run: bash release/publish.sh --dry-run
 
   oracle:
     needs: verificar
@@ -38,7 +40,7 @@ jobs:
     timeout-minutes: 45
     environment: oracle19c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
       - run: bash release/oracle19c.sh
@@ -55,7 +57,7 @@ jobs:
     environment: crates-io
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
       - run: rustup default 1.98.0

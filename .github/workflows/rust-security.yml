@@ -1,0 +1,91 @@
+name: Rust security
+on:
+  workflow_call:
+    inputs:
+      toolchain:
+        type: string
+        default: stable
+      manifests:
+        description: JSON array of workspace manifests, each beside its committed Cargo.lock
+        type: string
+        default: '["Cargo.toml"]'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  dependencies:
+    name: Dependencies · ${{ matrix.manifest }}
+    strategy:
+      fail-fast: false
+      matrix:
+        manifest: ${{ fromJSON(inputs.manifests) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Check locked versions against RustSec
+        env:
+          MANIFEST: ${{ matrix.manifest }}
+        run: |
+          archive="$RUNNER_TEMP/cargo-audit.tgz"
+          tool=cargo-audit-x86_64-unknown-linux-musl-v0.23.0
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/RustSec/rustsec/releases/download/cargo-audit/v0.23.0/$tool.tgz" --output "$archive"
+          echo "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "$tool/cargo-audit"
+          "$RUNNER_TEMP/$tool/cargo-audit" audit --file "$(dirname -- "$MANIFEST")/Cargo.lock"
+
+  secrets-scan:
+    name: Secrets · history and checkout
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan commits and checked-out files with redacted output
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tgz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz --output "$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts=--all .
+          "$RUNNER_TEMP/gitleaks" dir --redact=100 .
+
+  rust:
+    name: ${{ matrix.check }} · ${{ matrix.manifest }}
+    strategy:
+      fail-fast: false
+      matrix:
+        manifest: ${{ fromJSON(inputs.manifests) }}
+        check: [Clippy, Tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: ${{ inputs.toolchain }}
+      MANIFEST: ${{ matrix.manifest }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Install project toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Check all targets, correctness, suspicious code and unsafe
+        if: matrix.check == 'Clippy'
+        run: |
+          rustup component add clippy --toolchain "$RUSTUP_TOOLCHAIN"
+          cargo clippy --manifest-path "$MANIFEST" --locked --workspace --all-features --all-targets -- \
+            -F unsafe_code -D clippy::correctness -D clippy::suspicious
+      - name: Run workspace tests with all features
+        if: matrix.check == 'Tests'
+        run: cargo test --manifest-path "$MANIFEST" --locked --workspace --all-features
